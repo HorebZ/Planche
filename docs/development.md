@@ -7,10 +7,10 @@ For the current app scope and installation instructions, see the root README.
 
 ## Requirements
 
-- macOS 15 or later
+- macOS 15+ or Linux (see [Linux portability](#linux-portability))
 - [Bun](https://bun.sh) 1.3 or later
 - [Rust](https://rustup.rs) (stable)
-- Xcode Command Line Tools: `xcode-select --install`
+- On macOS, Xcode Command Line Tools: `xcode-select --install`
 
 ## Getting started
 
@@ -70,8 +70,8 @@ Persistent sign-in uses the desktop Secret Service (KWallet or GNOME Keyring).
 Enable its Secret Service interface and unlock the default wallet/keyring when
 prompted. A missing service, cancelled unlock or refused access leaves the session
 unavailable until you retry; there is no plaintext fallback. `PLANCHE_TOKEN`
-remains an optional development override. Update installation is still unavailable
-on Linux until #80.
+remains an optional development override. Linux updates download a verified package
+for manual installation after closing the app; the app never elevates privileges.
 The app and CLI share `$XDG_DATA_HOME/dev.planche.app` (default
 `~/.local/share/dev.planche.app`). Relative XDG paths are ignored. `PLANCHE_CACHE`
 still overrides the database location; the session lock stays in the app data directory.
@@ -84,8 +84,8 @@ and desktop binary. Linux package publication and native Arch/Wayland validation
 are tracked separately in #81 and #82.
 
 Linux credential integration tests are opt-in: on a disposable D-Bus session with
-an empty, unlocked default keyring, run `PLANCHE_TEST_SECRET_SERVICE=1 cargo test -p
-planche-core session_survives_process_restarts_and_sign_out -- --ignored` with
+an empty, unlocked default keyring, run
+`PLANCHE_TEST_SECRET_SERVICE=1 cargo test -p planche-core session_survives_process_restarts_and_sign_out -- --ignored` with
 `PLANCHE_TOKEN` unset. Run it once with GNOME Keyring and once with KWallet as the
 Secret Service provider. The test starts new processes to exercise the shared
 session and sign-out. The companion `inaccessible_service_refuses_all_operations`
@@ -104,7 +104,10 @@ Any static host can serve the contents of `website/` directly. See
 
 ### Installable alpha
 
-The alpha requires macOS 15 or later. A DMG installs `Planche.app` into Applications;
+Linux tester installation and acceptance checks are in the [Linux guide](linux-testing.md).
+The macOS build procedure follows; Linux packaging is described below.
+
+The macOS alpha requires macOS 15 or later. A DMG installs `Planche.app` into Applications;
 the installed app needs neither Bun, Rust, a development server nor an `.env` file.
 On first launch, sign in with GitHub. The session, preferences, cache and queued
 actions stay outside the application bundle and survive replacement of the app.
@@ -152,9 +155,10 @@ independent of Apple signing and of Git commit signing.
 The app checks the public `alpha/latest.json` release feed after startup without
 waiting for GitHub sign-in. **Check for updates** is available in onboarding and
 Settings. A downloaded update is verified before installation; **Later** keeps
-the current app running. Installation waits for the sync writer to stop, blocks
+the current app running. On macOS, installation waits for the sync writer to stop, blocks
 new actions, refuses to restart while an unsent draft exists, replaces only the
-app bundle and then restarts. Failed downloads or signatures leave the app intact.
+app bundle and then restarts. Linux displays the verified package path and opens
+its folder; the user closes the app and installs it manually. Failed downloads or signatures leave the app intact.
 
 To publish a prepared release, commit and push its code, rebuild from that clean
 commit, then run:
@@ -164,12 +168,44 @@ bun run publish:alpha
 ```
 
 This publishes a versioned prerelease with the DMG and signed archive, then updates
-`latest.json` on the rolling `alpha` prerelease. Downloads are public and never use
-the app user's GitHub token. Existing versioned releases are not overwritten; bump
+`latest.json` on the rolling `alpha` prerelease. The Linux workflow adds the AppImage
+and merges its platform entries for the same commit. Downloads are public and never
+use the app user's GitHub token. Published package bytes are immutable; bump
 the alpha version in the workspace Cargo manifest, Tauri Cargo manifest, Tauri
 config and `app/package.json` for the next release. The updater accepts only newer
 versions signed by the embedded key and checks the signed version against the
 manifest. The first unpublished alpha treats a missing feed as no update.
+
+### Linux release AppImage
+
+On Linux x86_64, install the build prerequisites above, configure the public OAuth
+Client IDs and the original updater signing key, then run `bun run release:linux`.
+The command checks the repository, builds the x86_64 AppImage, signs it,
+and verifies its signature and package metadata. Output is in
+`target/release/linux/<version>/`. Tauri CLI is pinned to a 2.x version with native
+Wayland AppImage support.
+
+For an isolated build without the private key, use
+`bun scripts/release-linux.ts --unsigned`. Copy its output directory to the signing
+machine at the same path, then run `bun scripts/release-linux.ts --sign-only` from
+the same checkout. Keep the original `build.json` provenance. Verify the signed
+AppImage on Linux with the ignored `built_release_has_valid_signature_and_expected_package`
+test and `PLANCHE_RELEASE_ARCHIVE` / `PLANCHE_RELEASE_VERSION` set for the AppImage.
+Do not regenerate the updater key.
+
+The **Linux release** workflow builds the exact published version tag on
+Ubuntu 24.04. Configure repository variables `PLANCHE_GITHUB_CLIENT_ID` and optional
+`PLANCHE_GITHUB_APP_CLIENT_ID`, plus the original `TAURI_SIGNING_PRIVATE_KEY` secret
+and its password secret if needed. These names refer to GitHub Actions variables
+and secrets; never commit their values. The workflow checks, signs and smoke-tests
+the AppImage before publication. The headless smoke test is not native desktop
+acceptance; use the [tester checklist](linux-testing.md).
+
+The publisher merges platform entries for one version/commit and refuses changed
+published package bytes. Re-run a failed **publish** job to reuse its signed build
+artifact. A full rebuild can produce different bytes and must use a new version
+if files were already published. Manual workflow dispatch accepts an existing
+version tag. Alpha and stable feeds are separate; neither can be downgraded.
 
 Run these commands from `app/`.
 
