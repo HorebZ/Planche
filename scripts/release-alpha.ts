@@ -2,9 +2,10 @@ import { strict as assert } from "node:assert";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { signingIdentity } from "./macos-signing";
+import { validateVersion } from "./release-manifest";
 
 export function releaseManifest(version: string, arch: string, signature: string, notes: string) {
-  assert(/^\d+\.\d+\.\d+-alpha\.\d+$/.test(version), "Use a version such as 0.1.0-alpha.1");
+  validateVersion(version);
   assert(arch === "aarch64" || arch === "x86_64", "Unsupported release architecture");
   assert(signature.trim(), "The updater archive must be signed");
 
@@ -138,9 +139,9 @@ async function build() {
     arch,
     signature,
     [
-      "## New in this alpha",
-      "- Restore window dragging from empty areas of the tab bar and the sidebar, including the space above the account controls.",
-      "- Tab selection, tab close buttons, and sidebar controls keep their normal interactions.",
+      "## New in this release",
+      "- First Linux preview: signed AppImage, Secret Service sessions, native window controls and Ctrl shortcuts.",
+      "- Linux updates download verified packages for explicit installation; macOS keeps its existing update flow.",
       "",
       "## Before reconnecting GitHub",
       "- Existing OAuth grants and PATs retain their previous permissions. To switch to reduced OAuth access, revoke the old Planche grant under GitHub Settings → Applications → Authorized OAuth Apps, then sign in again.",

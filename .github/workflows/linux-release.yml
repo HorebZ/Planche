@@ -1,0 +1,80 @@
+name: Linux release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to build or retry (v0.1.0-alpha.9)
+        required: true
+        type: string
+
+concurrency:
+  group: release-metadata
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    if: startsWith(github.event.release.tag_name || inputs.tag, 'v')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install desktop build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf pkg-config libfuse2t64 xdg-utils wl-clipboard xclip xvfb dbus-x11
+      - run: bun install --frozen-lockfile
+      - name: Check and build the signed Linux AppImage
+        env:
+          PLANCHE_GITHUB_CLIENT_ID: ${{ vars.PLANCHE_GITHUB_CLIENT_ID }}
+          PLANCHE_GITHUB_APP_CLIENT_ID: ${{ vars.PLANCHE_GITHUB_APP_CLIENT_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: bun scripts/release-linux.ts
+      - name: Verify AppImage startup
+        run: |
+          chmod +x target/release/linux/*/*.AppImage
+          timeout 15s dbus-run-session -- xvfb-run -a env APPIMAGE_EXTRACT_AND_RUN=1 target/release/linux/*/*.AppImage > /tmp/planche-appimage-smoke.log 2>&1 && exit 1 || status=$?
+          cat /tmp/planche-appimage-smoke.log
+          test "$status" = 124
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x86_64
+          path: target/release/linux/
+
+  publish:
+    needs: linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install check dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-x86_64
+          path: target/release/linux/
+      - name: Publish AppImage and merge update metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun scripts/publish-alpha.ts

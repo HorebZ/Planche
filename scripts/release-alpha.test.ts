@@ -12,8 +12,8 @@ test("alpha manifests use a versioned public asset and embed its signature", () 
   expect(result.notes).toBe("Fixes");
 });
 
-test("an alpha needs an explicit alpha version, supported architecture and signature", () => {
-  expect(() => releaseManifest("0.1.0", "aarch64", "signed", "")).toThrow();
+test("a release needs a safe version, supported architecture and signature", () => {
+  expect(releaseManifest("0.1.0", "aarch64", "signed", "").version).toBe("0.1.0");
   expect(() => releaseManifest("../alpha", "aarch64", "signed", "")).toThrow();
   expect(() => releaseManifest("0.1.0-alpha.1", "unknown", "signed", "")).toThrow();
   expect(() => releaseManifest("0.1.0-alpha.1", "aarch64", "", "")).toThrow();
