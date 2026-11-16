@@ -26,7 +26,14 @@ import { IssueListGroup } from "@/components/ui/issue-list";
 import { IssueTabPanel, IssueTabs } from "@/components/ui/issue-tabs";
 import { defaultProjectTones } from "@/components/ui/sidebar";
 import { notify } from "@/components/ui/toast";
-import type { Card, Column, OptionId, ProjectId, User } from "@/ipc/bindings.types";
+import {
+  commands as backendCommands,
+  type Card,
+  type Column,
+  type OptionId,
+  type ProjectId,
+  type User,
+} from "@/ipc/bindings.types";
 import {
   boardQuery,
   currentProjectQuery,
@@ -476,7 +483,7 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
         return;
       }
 
-      navigator.clipboard.writeText(urlOf(card, actionData.project.url)).then(
+      backendCommands.copyToClipboard(urlOf(card, actionData.project.url)).then(
         () => notify("Link copied", "success"),
         (error) => notify(`Couldn't copy the link: ${errorMessage(error)}`, "error"),
       );

@@ -5,6 +5,7 @@ import { Markdown } from "@/components/ui/markdown";
 import { MarkdownEditor } from "@/components/ui/markdown-editor";
 import type { CommentSubmission } from "@/ipc/bindings.types";
 import { commandFor, keysFor } from "@/keyboard/shortcuts";
+import { isMac } from "@/lib/platform";
 
 export function CommentComposer({
   value,
@@ -49,7 +50,7 @@ export function CommentComposer({
               className="text-fg-3 text-sm"
             >
               {comment.status === "queued"
-                ? "Comment queued · Saved on this Mac"
+                ? `Comment queued · Saved on this ${isMac() ? "Mac" : "device"}`
                 : comment.status === "uncertain"
                   ? "Checking whether your comment was posted…"
                   : (comment.error ?? "Comment could not be posted.")}

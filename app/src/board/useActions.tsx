@@ -21,7 +21,7 @@ import {
   projectQuery,
   reconcileBoard,
 } from "@/ipc/queries";
-import { keysFor } from "@/keyboard/shortcuts";
+import { shortcutLabel } from "@/keyboard/shortcuts";
 import { useUi } from "@/stores/ui";
 import { describe, inverse, verbs } from "@/undo/inverse";
 import { applyIntent } from "./moveCard";
@@ -225,7 +225,7 @@ export function useActions(projectId: ProjectId, viewId: ViewId | null) {
                     undo
                       ? {
                           label: "Undo",
-                          kbd: keysFor("undo").join(""),
+                          kbd: shortcutLabel("undo"),
                           onClick: () => {
                             toast.dismiss(t);
                             void undoLast(owner);

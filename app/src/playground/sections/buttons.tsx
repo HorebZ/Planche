@@ -1,6 +1,7 @@
 import { MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
+import { shortcutLabel } from "@/keyboard/shortcuts";
 import { Row, Section, State } from "../kit";
 
 const states = [
@@ -89,13 +90,13 @@ export function ButtonsSection() {
                 className="bg-hover"
               >
                 Undo
-                <Kbd size="sm">⌘Z</Kbd>
+                <Kbd size="sm">{shortcutLabel("undo")}</Kbd>
               </Button>
             </State>
           </Row>
           <Row label="kbd">
             <State label="default">
-              <Kbd>⌘K</Kbd>
+              <Kbd>{shortcutLabel("palette.open")}</Kbd>
             </State>
             <State label="default">
               <Kbd>⇧M</Kbd>
@@ -111,7 +112,7 @@ export function ButtonsSection() {
                 variant="plain"
                 size="inline"
               >
-                ⌘⇧C
+                {shortcutLabel("card.copyLink")}
               </Kbd>
             </State>
           </Row>

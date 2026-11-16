@@ -131,3 +131,30 @@ test("list selection, status menu and palette restore focus to visible rows", as
 
   await expect(header).toHaveAttribute("aria-expanded", "true");
 });
+
+test.describe("Linux keyboard", () => {
+  test.use({ userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 Safari/605.1.15" });
+
+  test("Ctrl shortcuts match their labels and restore focus after the palette", async ({
+    page,
+  }) => {
+    await open(page);
+    await selectCard(page, 223);
+
+    await expect(page.getByRole("button", { name: "Settings Ctrl+," })).toBeVisible();
+    await page.keyboard.press("Control+k");
+
+    const dialog = page.getByRole("dialog");
+    const sync = dialog.getByRole("option").filter({ hasText: "Sync now" });
+
+    await expect(sync.locator('[data-slot="command-shortcut"] kbd')).toHaveText(["Ctrl", "R"]);
+    await page.keyboard.press("Escape");
+
+    await expect(card(page, 223)).toBeFocused();
+    await page.keyboard.press("Shift+ArrowRight");
+    await expect.poll(() => numbers(column(page, "In progress"))).toContain(223);
+    await page.keyboard.press("Control+z");
+
+    await expect.poll(() => numbers(column(page, "Todo"))).toEqual([226, 223, 219]);
+  });
+});

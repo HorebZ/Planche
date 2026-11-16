@@ -9,14 +9,20 @@ test("the inset shell and neutral controls follow the v2 light and dark tokens",
   await page.goto("/?mock=board");
 
   await expect(page.locator("body")).toHaveCSS("background-color", "rgb(239, 239, 240)");
-  await expect(page.locator("main")).toHaveCSS("background-color", "rgb(249, 249, 250)");
+  await expect(page.locator('[data-slot="issue-tabs-content"]')).toHaveCSS(
+    "background-color",
+    "rgb(249, 249, 250)",
+  );
   await expect(page.locator('[data-slot="sidebar"]')).toHaveCSS("width", "220px");
   await expect(page.locator("main")).toHaveCSS("margin-top", "8px");
-  await expect(page.locator("main")).toHaveCSS("border-radius", "10px");
+  await expect(page.locator('[data-slot="issue-tabs-content"]')).toHaveCSS("border-radius", "10px");
 
   await page.emulateMedia({ colorScheme: "dark" });
 
-  await expect(page.locator("main")).toHaveCSS("background-color", "rgb(18, 18, 19)");
+  await expect(page.locator('[data-slot="issue-tabs-content"]')).toHaveCSS(
+    "background-color",
+    "rgb(18, 18, 19)",
+  );
   await expect(page.locator('[data-slot="issue-card"]').first()).toHaveCSS(
     "background-color",
     "rgb(26, 26, 27)",
@@ -151,3 +157,14 @@ for (const theme of ["light", "dark"] as const) {
     await expect(error).toHaveCount(0);
   });
 }
+
+test.describe("Linux window content", () => {
+  test.use({ userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 Safari/605.1.15" });
+
+  test("sidebar leaves window controls to the native title bar", async ({ page }) => {
+    await page.goto("/?mock=board");
+
+    await expect(page.locator('[data-slot="sidebar"]')).toHaveCSS("padding-top", "10px");
+    await expect(page.getByRole("button", { name: "Settings Ctrl+," })).toBeVisible();
+  });
+});

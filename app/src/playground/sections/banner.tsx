@@ -2,6 +2,7 @@ import { WifiOff } from "lucide-react";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
+import { shortcutLabel } from "@/keyboard/shortcuts";
 import { Row, Section, State } from "../kit";
 
 export function BannerSection() {
@@ -30,7 +31,7 @@ export function BannerSection() {
                   className="text-xs"
                 >
                   Retry now
-                  <Kbd size="sm">⌘R</Kbd>
+                  <Kbd size="sm">{shortcutLabel("sync.now")}</Kbd>
                 </Button>
               }
             />
@@ -72,7 +73,7 @@ export function BannerSection() {
                   data-preview="focus"
                 >
                   Retry now
-                  <Kbd size="sm">⌘R</Kbd>
+                  <Kbd size="sm">{shortcutLabel("sync.now")}</Kbd>
                 </Button>
               }
             />

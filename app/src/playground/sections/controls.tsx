@@ -119,29 +119,29 @@ export function ControlsSection() {
           </Row>
           <Row label="switch">
             <State label="off">
-              <Switch aria-label="Sync when Mac wakes from sleep" />
+              <Switch aria-label="Sync when computer wakes from sleep" />
             </State>
             <State label="on">
               <Switch
-                aria-label="Sync when Mac wakes from sleep"
+                aria-label="Sync when computer wakes from sleep"
                 defaultChecked
               />
             </State>
             <State label="focus">
               <Switch
-                aria-label="Sync when Mac wakes from sleep"
+                aria-label="Sync when computer wakes from sleep"
                 data-preview="focus"
               />
             </State>
             <State label="disabled off">
               <Switch
-                aria-label="Sync when Mac wakes from sleep"
+                aria-label="Sync when computer wakes from sleep"
                 disabled
               />
             </State>
             <State label="disabled on">
               <Switch
-                aria-label="Sync when Mac wakes from sleep"
+                aria-label="Sync when computer wakes from sleep"
                 defaultChecked
                 disabled
               />

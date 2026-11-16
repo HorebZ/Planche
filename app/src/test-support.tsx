@@ -17,6 +17,9 @@ export { calls, installMockBackend };
 const cleanups: (() => void)[] = [];
 
 beforeEach(() => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+  );
   vi.useFakeTimers({ shouldAdvanceTime: true });
   localStorage.clear();
   sessionStorage.clear();

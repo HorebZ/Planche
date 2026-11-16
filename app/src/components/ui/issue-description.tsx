@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Markdown } from "@/components/ui/markdown";
 import { MarkdownEditor } from "@/components/ui/markdown-editor";
+import { isMac } from "@/lib/platform";
 
 export type DescriptionStatus =
   | "loading"
@@ -59,7 +60,7 @@ export function IssueDescriptionContent({
           role="status"
           className="text-fg-3 text-sm"
         >
-          Description saved on this Mac · Waiting for GitHub sync
+          Description saved on this {isMac() ? "Mac" : "device"} · Waiting for GitHub sync
         </p>
       ) : null}
       {syncError ? (
@@ -67,8 +68,8 @@ export function IssueDescriptionContent({
           role="alert"
           className="text-danger text-sm"
         >
-          Could not update GitHub: {syncError}. Your edited description is saved on this Mac. Edit
-          to retry.
+          Could not update GitHub: {syncError}. Your edited description is saved on this{" "}
+          {isMac() ? "Mac" : "device"}. Edit to retry.
         </p>
       ) : null}
       {status !== "ready" && status !== "refreshing" ? (

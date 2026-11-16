@@ -1,7 +1,7 @@
 use std::io::{self, Write};
 use std::process::{Command, Stdio};
 
-pub(crate) fn copy(text: &str) -> io::Result<()> {
+pub fn copy(text: &str) -> io::Result<()> {
     #[cfg(target_os = "macos")]
     let mut command = Command::new("/usr/bin/pbcopy");
     #[cfg(target_os = "linux")]

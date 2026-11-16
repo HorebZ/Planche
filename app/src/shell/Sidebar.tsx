@@ -9,7 +9,7 @@ import { defaultProjectTones, Sidebar, SidebarFooter, SidebarGroup } from "@/com
 import { SidebarProject } from "@/components/ui/sidebar-project";
 import { commands, type ProjectId, type SyncInterval } from "@/ipc/bindings.types";
 import { useAuth, useProjects, useSetSyncPrefs, useSyncPrefs, useSyncStatus } from "@/ipc/queries";
-import { keysOf, shortcuts } from "@/keyboard/shortcuts";
+import { shortcutLabel, shortcuts } from "@/keyboard/shortcuts";
 import { GitHubStep } from "@/onboarding/Onboarding";
 import { usePreferences } from "@/stores/preferences";
 import { useUi } from "@/stores/ui";
@@ -80,7 +80,7 @@ export function AppSidebar({
         <Button
           variant="ghost"
           size="icon"
-          aria-label="Search issues ⌘K"
+          aria-label={`Search issues ${shortcutLabel("palette.open")}`}
           onClick={onSearch}
           className="size-7 text-fg-3"
         >
@@ -171,7 +171,7 @@ function SyncFooter({
         <Button
           variant="ghost"
           size="icon"
-          aria-label="Settings ⌘,"
+          aria-label={`Settings ${shortcutLabel("settings.open")}`}
           onClick={showSettings}
           className="size-6 text-fg-3 hover:text-fg"
         >
@@ -207,7 +207,7 @@ function SyncFooter({
         onSignOut={() => signOut.mutate()}
         shortcuts={shortcuts
           .filter((s, index) => shortcuts.findIndex((row) => row.command === s.command) === index)
-          .map((s) => ({ label: s.label, keys: keysOf(s.key).join("") }))}
+          .map((s) => ({ label: s.label, keys: shortcutLabel(s.command) }))}
       />
     </>
   );

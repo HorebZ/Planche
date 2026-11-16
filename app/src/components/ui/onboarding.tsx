@@ -6,6 +6,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/cn";
+import { isMac } from "@/lib/platform";
 
 /** The full-bleed app icon shown during onboarding. */
 export function AppIcon({
@@ -254,7 +255,9 @@ export function PersonalTokenOption({ onSelect }: { onSelect: () => void }) {
         For personal projects or legacy access, use a classic PAT with <code>repo</code>,
         <code>read:org</code> and <code>project</code>. The repo scope also permits code access.
       </p>
-      <p className="text-fg-3 text-xs">Saved encrypted in macOS Keychain on this Mac.</p>
+      <p className="text-fg-3 text-xs">
+        Saved encrypted in {isMac() ? "macOS Keychain on this Mac" : "your desktop keyring"}.
+      </p>
       <Button
         type="button"
         size="sm"

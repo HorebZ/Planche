@@ -32,6 +32,7 @@ import {
   repositoryQuery,
   repositoryShortcutsQuery,
 } from "@/ipc/repositories.queries";
+import { shortcutLabel } from "@/keyboard/shortcuts";
 import { useShortcuts } from "@/keyboard/useShortcuts";
 import {
   emptyRepositoryView,
@@ -338,7 +339,7 @@ export function RepositoryShell({ account, id }: { account: string; id: string }
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label="Search issues ⌘K"
+                    aria-label={`Search issues ${shortcutLabel("palette.open")}`}
                     onClick={() => search()}
                     className="size-[30px] rounded-full shadow-[inset_0_0_0_1px_var(--pl-border-strong)]"
                   >

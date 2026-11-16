@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Kbd } from "@/components/ui/kbd";
 import type { SelectedRepository } from "@/ipc/bindings.types";
-import { commandFor, keysFor } from "@/keyboard/shortcuts";
+import { commandFor, shortcutLabel } from "@/keyboard/shortcuts";
 
 export function SidebarRepository({
   selected,
@@ -108,7 +108,7 @@ export function SidebarRepository({
                 onSelect={onRemove}
               >
                 <X />
-                Remove from sidebar<Kbd className="ml-auto">{keysFor("sidebar.hide").join("")}</Kbd>
+                Remove from sidebar<Kbd className="ml-auto">{shortcutLabel("sidebar.hide")}</Kbd>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -124,7 +124,7 @@ export function SidebarRepository({
           onSelect={onRemove}
         >
           <X />
-          Remove from sidebar<Kbd className="ml-auto">{keysFor("sidebar.hide").join("")}</Kbd>
+          Remove from sidebar<Kbd className="ml-auto">{shortcutLabel("sidebar.hide")}</Kbd>
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>

@@ -24,6 +24,7 @@ fn builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::auth_oauth_poll,
             commands::auth_oauth_cancel,
             commands::auth_oauth_copy_code,
+            commands::copy_to_clipboard,
             commands::auth_sign_out,
             commands::list_projects,
             commands::cached_projects,

@@ -74,7 +74,7 @@ import { StatusList, type StatusOption, UserList, type UserOption } from "@/comp
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ToastCard, Toaster, toast } from "@/components/ui/toast";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { keysFor } from "@/keyboard/shortcuts";
+import { keysFor, shortcutLabel } from "@/keyboard/shortcuts";
 import { cn } from "@/lib/cn";
 import { Row, Section, State } from "../kit";
 
@@ -147,7 +147,7 @@ function ActionItems({
         <Link />
         <span className="flex-1">Copy link</span>
         <Shortcut>
-          <ShortcutKeys>⌘⇧C</ShortcutKeys>
+          <ShortcutKeys>{shortcutLabel("card.copyLink")}</ShortcutKeys>
         </Shortcut>
       </Item>
       <Item variant="destructive">
@@ -500,7 +500,7 @@ function OverlaysDemo() {
                       variant="plain"
                       size="inline"
                     >
-                      ⌘↵
+                      {shortcutLabel("comment.send")}
                     </Kbd>
                   </div>
                 </div>
@@ -532,7 +532,7 @@ function OverlaysDemo() {
                     variant="onTooltip"
                     size="sm"
                   >
-                    ⌘O
+                    {shortcutLabel("card.github")}
                   </Kbd>
                 </TooltipContent>
               </Tooltip>
@@ -624,7 +624,7 @@ function OverlaysDemo() {
               onClick={() => setPaletteOpen(true)}
             >
               Command palette
-              <Kbd size="sm">⌘K</Kbd>
+              <Kbd size="sm">{shortcutLabel("palette.open")}</Kbd>
             </Button>
             <CommandDialog
               open={paletteOpen}
@@ -686,7 +686,7 @@ function OverlaysDemo() {
             tone="success"
             message={movedMessage()}
             onDismiss={() => undefined}
-            action={{ label: "Undo", kbd: "⌘Z" }}
+            action={{ label: "Undo", kbd: shortcutLabel("undo") }}
           />
           <ToastCard
             tone="error"
@@ -725,7 +725,11 @@ function OverlaysDemo() {
                     tone="success"
                     message={movedMessage()}
                     onDismiss={() => toast.dismiss(id)}
-                    action={{ label: "Undo", kbd: "⌘Z", onClick: () => toast.dismiss(id) }}
+                    action={{
+                      label: "Undo",
+                      kbd: shortcutLabel("undo"),
+                      onClick: () => toast.dismiss(id),
+                    }}
                   />
                 ),
                 { toasterId },

@@ -18,7 +18,7 @@ import {
 import { Kbd } from "@/components/ui/kbd";
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { type ProjectTone, projectTones, SidebarItem } from "@/components/ui/sidebar";
-import { commandFor, keysFor } from "@/keyboard/shortcuts";
+import { commandFor, shortcutLabel } from "@/keyboard/shortcuts";
 import { cn } from "@/lib/cn";
 
 const colors: { tone: ProjectTone; name: string }[] = [
@@ -164,7 +164,7 @@ export function SidebarProject({
                   onSelect={onHide}
                 >
                   <EyeOff />
-                  Hide from sidebar<Kbd className="ml-auto">{keysFor("sidebar.hide").join("")}</Kbd>
+                  Hide from sidebar<Kbd className="ml-auto">{shortcutLabel("sidebar.hide")}</Kbd>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -186,7 +186,7 @@ export function SidebarProject({
         >
           {hidden ? <Eye /> : <EyeOff />}
           {hidden ? "Show in sidebar" : "Hide from sidebar"}
-          <Kbd className="ml-auto">{keysFor("sidebar.hide").join("")}</Kbd>
+          <Kbd className="ml-auto">{shortcutLabel("sidebar.hide")}</Kbd>
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>

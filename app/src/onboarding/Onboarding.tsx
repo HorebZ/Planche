@@ -28,6 +28,7 @@ import {
   useProjects,
 } from "@/ipc/queries";
 import { growWindow } from "@/lib/growWindow";
+import { isMac } from "@/lib/platform";
 import { AccountsMenu, AddAccountDialog } from "@/shell/Accounts";
 import { RepositorySection } from "@/shell/Repositories";
 import { useUi } from "@/stores/ui";
@@ -76,7 +77,9 @@ export function Onboarding({
         <OnboardingIntro />
         {signedIn ? <AccountsMenu onAdd={() => setAddingAccount(true)} /> : null}
         <span className="flex-1" />
-        <span className="text-[11.5px] text-fg-3 tabular-nums">v{pkg.version} · macOS 15+</span>
+        <span className="text-[11.5px] text-fg-3 tabular-nums">
+          v{pkg.version} · {isMac() ? "macOS 15+" : "Linux"}
+        </span>
         <Button
           variant="ghost"
           size="sm"
@@ -472,7 +475,7 @@ function TokenStep({
         step={1}
         title="Connect your GitHub account"
       >
-        Use a classic PAT. It is saved encrypted in macOS Keychain on this Mac.
+        {`Use a classic PAT. It is saved encrypted in ${isMac() ? "macOS Keychain on this Mac" : "your desktop keyring"}.`}
       </StepHeader>
       <Field className="gap-1.5">
         <label

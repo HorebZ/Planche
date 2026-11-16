@@ -1,7 +1,28 @@
-import { expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { board as boardFixture, column } from "@/ipc/_fixtures/board.fixtures";
 import { draft } from "@/ipc/_fixtures/card.fixtures";
-import { commandFor, keysOf, navigate, shortcuts } from "./shortcuts";
+import { commandFor, keysOf, navigate, shortcutLabel, shortcuts } from "./shortcuts";
+
+beforeEach(() => {
+  vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" });
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+test("Linux uses Ctrl for commands and labels without intercepting Super or AltGr", () => {
+  vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (X11; Linux x86_64)" });
+  const key = (init: Partial<KeyboardEvent>) =>
+    ({ metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...init }) as KeyboardEvent;
+
+  expect(commandFor(key({ key: "k", ctrlKey: true }), "global")).toBe("palette.open");
+  expect(commandFor(key({ key: "C", ctrlKey: true, shiftKey: true }), "board")).toBe(
+    "card.copyLink",
+  );
+  expect(commandFor(key({ key: "k", metaKey: true }), "global")).toBeUndefined();
+  expect(commandFor(key({ key: "k", ctrlKey: true, altKey: true }), "global")).toBeUndefined();
+  expect(keysOf("Mod+Shift+c")).toEqual(["Ctrl", "Shift", "C"]);
+  expect(shortcutLabel("palette.open")).toBe("Ctrl+K");
+});
 
 test("no two shortcuts share a key in one scope", () => {
   const seen = new Map<string, string>();
@@ -33,7 +54,7 @@ test("events resolve to the command of their scope", () => {
   expect(commandFor(key({ key: "H", metaKey: true, shiftKey: true }), "sidebar")).toBe(
     "sidebar.hide",
   );
-  expect(keysOf("Meta+Shift+c")).toEqual(["⌘", "⇧", "C"]);
+  expect(keysOf("Mod+Shift+c")).toEqual(["⌘", "⇧", "C"]);
 });
 
 const card = (id: string) => draft({ item_id: id, title: id });

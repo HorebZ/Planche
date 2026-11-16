@@ -40,6 +40,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { SyncIndicator } from "@/components/ui/sync-indicator";
 import { repositoryIssueOptions } from "@/ipc/_fixtures/repository-issues.fixtures";
 import type { RepositoryIssueFilter } from "@/ipc/bindings.types";
+import { shortcutLabel } from "@/keyboard/shortcuts";
 import { Row, Section, State } from "../kit";
 
 const settings = (
@@ -710,7 +711,7 @@ function SettingsPreview() {
         highContrast={highContrast}
         onHighContrastChange={setHighContrast}
         onSignOut={() => {}}
-        shortcuts={[{ label: "Command palette", keys: "⌘K" }]}
+        shortcuts={[{ label: "Command palette", keys: shortcutLabel("palette.open") }]}
       />
     </>
   );

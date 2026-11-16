@@ -508,6 +508,20 @@ pub async fn auth_oauth_copy_code(core: State<'_, Core>, user_code: String) -> R
 
 #[tauri::command]
 #[specta::specta]
+pub async fn copy_to_clipboard(text: String) -> Result<()> {
+    let unavailable = || AppError {
+        kind: ErrorKind::Invalid,
+        message: "Could not access the system clipboard.".into(),
+    };
+
+    tauri::async_runtime::spawn_blocking(move || planche_core::copy_to_clipboard(&text))
+        .await
+        .map_err(|_| unavailable())?
+        .map_err(|_| unavailable())
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn auth_sign_out(core: State<'_, Core>) -> Result<()> {
     let _gate = core.account_gate.lock().await;
     core.oauth.cancel_all().await;

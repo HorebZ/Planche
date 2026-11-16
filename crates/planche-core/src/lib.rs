@@ -13,6 +13,7 @@ pub mod sync;
 pub mod update;
 
 pub use error::{Error, Result};
+pub use platform::clipboard::copy as copy_to_clipboard;
 
 #[cfg(test)]
 #[path = "_fixtures/mod.rs"]

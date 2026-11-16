@@ -29,6 +29,7 @@ export const commands = {
 } | null>("auth_oauth_poll", { userCode }),
 	authOauthCancel: (userCode: string) => __TAURI_INVOKE<null>("auth_oauth_cancel", { userCode }),
 	authOauthCopyCode: (userCode: string) => __TAURI_INVOKE<null>("auth_oauth_copy_code", { userCode }),
+	copyToClipboard: (text: string) => __TAURI_INVOKE<null>("copy_to_clipboard", { text }),
 	authSignOut: () => __TAURI_INVOKE<null>("auth_sign_out"),
 	/**  GitHub's list, or the cached projects when GitHub is unreachable. */
 	listProjects: () => __TAURI_INVOKE<ProjectList>("list_projects"),

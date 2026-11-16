@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { AppIcon } from "@/components/ui/onboarding";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { isMac } from "@/lib/platform";
 
 type LockProps = { pending: boolean; error?: string; onUnlock: () => void };
 
@@ -21,7 +22,9 @@ export function AppLockContent({ pending, error, onUnlock }: LockProps) {
           {pending ? "Opening Planche" : "Could not open your session"}
         </h1>
         <p className="text-fg-2 text-sm">
-          Allow Keychain access if macOS asks to restore your GitHub session.
+          {isMac()
+            ? "Allow Keychain access if macOS asks to restore your GitHub session."
+            : "Unlock KWallet or GNOME Keyring to restore your GitHub session, then retry."}
         </p>
       </div>
       {error ? (

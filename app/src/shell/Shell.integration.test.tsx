@@ -278,14 +278,14 @@ test("settings send sync preferences through IPC and save the theme", async () =
   click(button("15 min"));
   await expect.poll(() => calls.set_sync_prefs).toBe(1);
   await expect.poll(() => button("15 min").getAttribute("aria-checked")).toBe("true");
-  click(button("Sync when the Mac wakes up"));
+  click(button("Sync when the computer wakes up"));
   await expect.poll(() => calls.set_sync_prefs).toBe(2);
   click(button("Dark"));
 
   expect(document.documentElement.dataset.theme).toBe("dark");
   expect(usePreferences.getState().theme).toBe("dark");
   expect(button("15 min").getAttribute("aria-checked")).toBe("true");
-  expect(button("Sync when the Mac wakes up").getAttribute("aria-checked")).toBe("false");
+  expect(button("Sync when the computer wakes up").getAttribute("aria-checked")).toBe("false");
 });
 
 test("high contrast applies to every theme and can be turned off", async () => {
@@ -359,4 +359,16 @@ test("project colors update only their project, and hidden projects can be resto
 
   expect(usePreferences.getState().hiddenProjects["camille-r"]).toEqual([]);
   expect(button("Design system")).toBeDefined();
+});
+
+test("copy link uses the native clipboard command", async () => {
+  await open();
+  await selectProjectLayout("List");
+  const card = get('[data-item-id="PVTI_226"]');
+
+  card.focus();
+  await expect.poll(() => useUi.getState().selectedId).toBe("PVTI_226");
+  key("C", card, { metaKey: true, shiftKey: true });
+
+  await expect.poll(() => calls.copy_to_clipboard).toBe(1);
 });

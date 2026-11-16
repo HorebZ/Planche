@@ -4,7 +4,9 @@ import { Kbd } from "@/components/ui/kbd";
 import { AppIcon } from "@/components/ui/onboarding";
 import { Spinner } from "@/components/ui/spinner";
 import type { StatusKey } from "@/components/ui/status";
+import { shortcutLabel } from "@/keyboard/shortcuts";
 import { cn } from "@/lib/cn";
+import { isMac } from "@/lib/platform";
 
 export type ProjectTone =
   | StatusKey
@@ -55,14 +57,15 @@ export const projectTones: Record<ProjectTone, string> = {
 const rowClass =
   "flex w-full items-center rounded-md border-0 text-left outline-none transition-colors focus-visible:shadow-ring";
 
-/** The sidebar sits on the window chrome, below the native traffic lights. */
+/** macOS reserves space for the native traffic lights inside the webview. */
 export function Sidebar({ className, ...props }: ComponentProps<"aside">) {
   return (
     <aside
       data-slot="sidebar"
       data-tauri-drag-region
       className={cn(
-        "flex h-full w-sidebar shrink-0 flex-col gap-[18px] px-2.5 pt-[42px] pb-2.5",
+        "flex h-full w-sidebar shrink-0 flex-col gap-[18px] px-2.5 pb-2.5",
+        isMac() ? "pt-[42px]" : "pt-2.5",
         className,
       )}
       {...props}
@@ -116,7 +119,7 @@ export function SidebarSearch({ className, ...props }: ComponentProps<"button">)
         aria-hidden
       />
       <span className="flex-1">Search or run…</span>
-      <Kbd>⌘K</Kbd>
+      <Kbd>{shortcutLabel("palette.open")}</Kbd>
     </button>
   );
 }

@@ -158,9 +158,9 @@ export function SettingsDialog({
                   </ToggleGroup>
                 </div>
                 <div className="mt-4 flex items-center justify-between gap-3">
-                  <span>Sync when the Mac wakes up</span>
+                  <span>Sync when the computer wakes up</span>
                   <Switch
-                    aria-label="Sync when the Mac wakes up"
+                    aria-label="Sync when the computer wakes up"
                     checked={onWake}
                     onCheckedChange={onWakeChange}
                   />

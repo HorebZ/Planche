@@ -8,6 +8,7 @@ import { DisplayMenu, type DisplayProperty } from "@/components/ui/display-menu"
 import { Skeleton } from "@/components/ui/skeleton";
 import { ViewButton } from "@/components/ui/view-button";
 import type { Board, ProjectMeta, User, ViewId } from "@/ipc/bindings.types";
+import { shortcutLabel } from "@/keyboard/shortcuts";
 import type { ProjectLayout } from "@/stores/preferences";
 
 type ToolbarProps = {
@@ -155,7 +156,7 @@ export function Toolbar({
         <Button
           variant="ghost"
           size="icon"
-          aria-label="Search issues ⌘K"
+          aria-label={`Search issues ${shortcutLabel("palette.open")}`}
           onClick={onSearch}
           className="size-[30px] rounded-full shadow-[inset_0_0_0_1px_var(--pl-border-strong)]"
         >
