@@ -566,7 +566,7 @@ export type SyncStatusChanged = SyncStatus;
 
 export type UpdateChanged = UpdateStatus;
 
-export type UpdateKind = "automatic" | "deb" | "appimage";
+export type UpdateKind = "automatic" | "appimage";
 
 export type UpdatePhase = "idle" | "checking" | "current" | "available" | "downloading" | "ready" | "installing" | "error";
 

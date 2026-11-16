@@ -142,9 +142,7 @@ export function UpdateContent({
       ) : null}
       {manual && (status.phase === "available" || status.phase === "ready") ? (
         <p className="text-fg-2 text-sm">
-          {status.kind === "deb"
-            ? "After downloading, close Planche and install the .deb with your package manager."
-            : "After downloading, close Planche and replace your previous AppImage with the new one."}
+          After downloading, close Planche and replace your previous AppImage with the new one.
         </p>
       ) : null}
       {status.download_path ? (

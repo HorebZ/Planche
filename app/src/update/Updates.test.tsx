@@ -134,42 +134,33 @@ test("a draft created during download blocks restart and keeps the downloaded up
   expect(download).toHaveBeenCalledTimes(1);
 });
 
-test.each(["deb", "appimage"] as const)(
-  "%s downloads stay manual and preserve drafts without restarting",
-  async (kind) => {
-    installMockBackend("onboarding");
-    const available = updateStatus({
-      kind,
-      phase: "available",
-      release: { version: "0.1.0-alpha.2", notes: "Linux fixes." },
-    });
-    vi.spyOn(commands, "checkUpdates").mockResolvedValue(available);
-    vi.spyOn(commands, "downloadUpdate").mockResolvedValue({
-      ...available,
-      phase: "ready",
-      download_path: "/home/tester/.local/share/dev.planche.app/updates/verified-package",
-    });
-    useDrafts.getState().edit("draft", "Keep this draft");
-    useUi.getState().setUpdatesOpen(true);
-    render(<Updates />);
-    await expect.poll(() => button("Download verified update").disabled).toBe(false);
+test("AppImage downloads stay manual and preserve drafts without restarting", async () => {
+  installMockBackend("onboarding");
+  const available = updateStatus({
+    kind: "appimage",
+    phase: "available",
+    release: { version: "0.1.0-alpha.2", notes: "Linux fixes." },
+  });
+  vi.spyOn(commands, "checkUpdates").mockResolvedValue(available);
+  vi.spyOn(commands, "downloadUpdate").mockResolvedValue({
+    ...available,
+    phase: "ready",
+    download_path: "/home/tester/.local/share/dev.planche.app/updates/verified-package",
+  });
+  useDrafts.getState().edit("draft", "Keep this draft");
+  useUi.getState().setUpdatesOpen(true);
+  render(<Updates />);
+  await expect.poll(() => button("Download verified update").disabled).toBe(false);
 
-    click(button("Download verified update"));
+  click(button("Download verified update"));
 
-    await expect
-      .poll(() => document.body.textContent)
-      .toContain("Your verified download is ready.");
-    expect(document.body.textContent).toContain(
-      kind === "deb"
-        ? "install the .deb with your package manager"
-        : "replace your previous AppImage",
-    );
-    expect(document.body.textContent).toContain("/home/tester/.local/share");
-    expect(calls.install_update).toBeUndefined();
-    click(button("Open download folder"));
+  await expect.poll(() => document.body.textContent).toContain("Your verified download is ready.");
+  expect(document.body.textContent).toContain("replace your previous AppImage");
+  expect(document.body.textContent).toContain("/home/tester/.local/share");
+  expect(calls.install_update).toBeUndefined();
+  click(button("Open download folder"));
 
-    await expect.poll(() => calls.open_update_download).toBe(1);
-    expect(calls.install_update).toBeUndefined();
-    expect(useDrafts.getState().entries.draft?.title).toBe("Keep this draft");
-  },
-);
+  await expect.poll(() => calls.open_update_download).toBe(1);
+  expect(calls.install_update).toBeUndefined();
+  expect(useDrafts.getState().entries.draft?.title).toBe("Keep this draft");
+});

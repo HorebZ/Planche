@@ -92,7 +92,6 @@ fn update_target_matches_the_current_os_and_architecture() {
             std::env::consts::ARCH,
             match install::kind() {
                 UpdateKind::Automatic => "",
-                UpdateKind::Deb => "-deb",
                 UpdateKind::Appimage => "-appimage",
             }
         )
@@ -170,34 +169,33 @@ fn built_release_has_a_valid_signature_and_expected_bundle() {
 }
 
 #[test]
-fn linux_updates_never_fall_back_to_another_package_or_architecture() {
+fn linux_updates_only_accept_the_x86_64_appimage() {
     let create = || {
         serde_json::from_value::<Manifest>(json!({
         "version": "0.1.0-alpha.2",
         "platforms": {
-            "linux-x86_64-deb": {"url": "https://github.com/Planche_0.1.0-alpha.2_amd64.deb", "signature": "signed"},
             "linux-x86_64-appimage": {"url": "https://github.com/Planche_0.1.0-alpha.2_x86_64.AppImage", "signature": "signed"}
         }
     })).unwrap()
     };
 
-    for target in ["linux-x86_64-deb", "linux-x86_64-appimage"] {
-        assert!(
-            select_release(create(), "0.1.0-alpha.1", target)
-                .unwrap()
-                .is_some()
-        );
-    }
-    assert!(select_release(create(), "0.1.0-alpha.1", "linux-aarch64-deb").is_err());
+    assert!(
+        select_release(create(), "0.1.0-alpha.1", "linux-x86_64-appimage")
+            .unwrap()
+            .is_some()
+    );
+    assert!(select_release(create(), "0.1.0-alpha.1", "linux-aarch64-appimage").is_err());
+    assert!(select_release(create(), "0.1.0-alpha.1", "linux-x86_64-deb").is_err());
     let mut missing_appimage = create();
-    missing_appimage.platforms.remove("linux-x86_64-appimage");
+    missing_appimage.platforms.clear();
     assert!(select_release(missing_appimage, "0.1.0-alpha.1", "linux-x86_64-appimage").is_err());
 
     let mut swapped = create();
-    let deb = swapped.platforms["linux-x86_64-deb"].clone();
     swapped
         .platforms
-        .insert("linux-x86_64-appimage".into(), deb);
+        .get_mut("linux-x86_64-appimage")
+        .unwrap()
+        .url = "https://github.com/Planche_0.1.0-alpha.2_amd64.deb".into();
     assert!(select_release(swapped, "0.1.0-alpha.1", "linux-x86_64-appimage").is_err());
 }
 
@@ -261,14 +259,9 @@ fn built_release_has_valid_signature_and_expected_package() {
     let version = std::env::var("PLANCHE_RELEASE_VERSION").expect("release version");
     let bytes = std::fs::read(&archive).unwrap();
     let signature = std::fs::read_to_string(format!("{archive}.sig")).unwrap();
-    let kind = if archive.ends_with(".deb") {
-        UpdateKind::Deb
-    } else {
-        UpdateKind::Appimage
-    };
 
     verify(&bytes, &signature, PUBLIC_KEY, &version).unwrap();
-    install::validate(std::path::Path::new(&archive), &bytes, &version, kind).unwrap();
+    install::validate(&bytes).unwrap();
 }
 
 #[test]

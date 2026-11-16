@@ -41,7 +41,6 @@ pub enum UpdatePhase {
 #[serde(rename_all = "snake_case")]
 pub enum UpdateKind {
     Automatic,
-    Deb,
     Appimage,
 }
 
@@ -217,7 +216,7 @@ impl Updater {
 
             #[cfg(target_os = "linux")]
             {
-                let path = install::save(&bytes, &release.version, self.status().kind)?;
+                let path = install::save(&bytes, &release.version)?;
                 self.status.lock().expect("update status").download_path = Some(path);
             }
 
@@ -350,7 +349,6 @@ fn target() -> String {
 
     let suffix = match install::kind() {
         UpdateKind::Automatic => "",
-        UpdateKind::Deb => "-deb",
         UpdateKind::Appimage => "-appimage",
     };
 
@@ -386,12 +384,10 @@ fn select_release(manifest: Manifest, current: &str, target: &str) -> Result<Opt
     }
 
     if target.starts_with("linux-") {
-        let (arch, extension) = match target {
-            "linux-x86_64-deb" => ("amd64", "deb"),
-            "linux-x86_64-appimage" => ("x86_64", "AppImage"),
-            _ => return Err(Error::Update("unsupported Linux update target".into())),
-        };
-        let filename = format!("Planche_{}_{arch}.{extension}", manifest.version);
+        if target != "linux-x86_64-appimage" {
+            return Err(Error::Update("unsupported Linux update target".into()));
+        }
+        let filename = format!("Planche_{}_x86_64.AppImage", manifest.version);
 
         if url.path_segments().and_then(|mut parts| parts.next_back()) != Some(filename.as_str()) {
             return Err(Error::Update(
