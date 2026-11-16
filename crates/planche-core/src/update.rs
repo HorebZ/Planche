@@ -1,5 +1,7 @@
 //! Public alpha releases never use the user's GitHub credentials.
 
+#[cfg_attr(target_os = "macos", path = "update/macos.rs")]
+#[cfg_attr(target_os = "linux", path = "update/linux.rs")]
 mod install;
 
 use std::collections::HashMap;
@@ -146,7 +148,7 @@ impl Updater {
             let manifest: Manifest =
                 serde_json::from_slice(&bytes).map_err(|error| Error::Update(error.to_string()))?;
 
-            select_release(manifest, &self.status().current_version, target())
+            select_release(manifest, &self.status().current_version, &target())
         }
         .await;
         let pending = result.map_err(|error| self.failed(error, &emit))?;
@@ -288,12 +290,14 @@ async fn read_body(
     Ok(bytes)
 }
 
-fn target() -> &'static str {
-    if cfg!(target_arch = "aarch64") {
-        "darwin-aarch64"
+fn target() -> String {
+    let os = if cfg!(target_os = "macos") {
+        "darwin"
     } else {
-        "darwin-x86_64"
-    }
+        std::env::consts::OS
+    };
+
+    format!("{os}-{}", std::env::consts::ARCH)
 }
 
 fn select_release(manifest: Manifest, current: &str, target: &str) -> Result<Option<Pending>> {
@@ -307,7 +311,7 @@ fn select_release(manifest: Manifest, current: &str, target: &str) -> Result<Opt
     let asset = manifest
         .platforms
         .get(target)
-        .ok_or_else(|| Error::Update("this release has no update for this Mac".into()))?
+        .ok_or_else(|| Error::Update("this release has no update for this platform".into()))?
         .clone();
     let url = reqwest::Url::parse(&asset.url).map_err(|error| Error::Update(error.to_string()))?;
 

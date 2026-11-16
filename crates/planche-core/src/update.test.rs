@@ -78,7 +78,30 @@ fn installation_without_a_verified_download_leaves_the_app_untouched() {
 }
 
 #[test]
+fn update_target_matches_the_current_os_and_architecture() {
+    let expected_os = if cfg!(target_os = "macos") {
+        "darwin"
+    } else {
+        "linux"
+    };
+
+    assert_eq!(
+        target(),
+        format!("{expected_os}-{}", std::env::consts::ARCH)
+    );
+    assert!(
+        select_release(
+            manifest("0.1.0-alpha.2", "https://github.com/update"),
+            "0.1.0-alpha.1",
+            "linux-x86_64",
+        )
+        .is_err()
+    );
+}
+
+#[test]
 #[ignore = "release script supplies the signed updater archive"]
+#[cfg(target_os = "macos")]
 fn built_release_has_a_valid_signature_and_expected_bundle() {
     let archive = std::env::var("PLANCHE_RELEASE_ARCHIVE").expect("release archive");
     let version = std::env::var("PLANCHE_RELEASE_VERSION").expect("release version");

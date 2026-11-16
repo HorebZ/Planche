@@ -1,18 +1,26 @@
 import { cargoRunnerConfig, signingIdentity } from "./macos-signing";
 
-await signingIdentity();
-const args = process.argv.slice(2);
-let separator = args.indexOf("--");
+export function devArgs(input: string[], platform: NodeJS.Platform = process.platform) {
+  const args = [...input];
 
-if (separator === -1) {
-  args.push("--");
-  separator = args.length - 1;
+  if (platform === "darwin") {
+    let separator = args.indexOf("--");
+
+    if (separator === -1) {
+      args.push("--");
+      separator = args.length - 1;
+    }
+
+    args.splice(separator + 1, 0, "--config", cargoRunnerConfig());
+  }
+
+  return [process.execPath, "run", "--cwd", "app", "tauri", "dev", ...args];
 }
 
-args.splice(separator + 1, 0, "--config", cargoRunnerConfig());
+if (import.meta.main) {
+  if (process.platform === "darwin") {
+    await signingIdentity();
+  }
 
-process.execve(
-  process.execPath,
-  [process.execPath, "run", "--cwd", "app", "tauri", "dev", ...args],
-  process.env,
-);
+  process.execve(process.execPath, devArgs(process.argv.slice(2)), process.env);
+}

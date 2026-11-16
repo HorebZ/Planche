@@ -177,5 +177,5 @@ fn replace(target: &Path, staged: &Path, backup: &Path) -> std::io::Result<()> {
 }
 
 #[cfg(test)]
-#[path = "install.test.rs"]
+#[path = "macos.test.rs"]
 mod tests;

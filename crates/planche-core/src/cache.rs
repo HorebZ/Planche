@@ -62,16 +62,15 @@ pub struct IssueMutation {
 }
 
 impl Cache {
-    /// `PLANCHE_CACHE`, else `~/Library/Application Support/dev.planche.app/cache.sqlite`.
+    /// `PLANCHE_CACHE`, else `cache.sqlite` in the platform's application data directory.
     pub fn default_path() -> Result<PathBuf> {
         if let Some(path) = std::env::var_os("PLANCHE_CACHE").filter(|p| !p.is_empty()) {
             return Ok(path.into());
         }
 
-        let home =
-            std::env::var_os("HOME").ok_or_else(|| Error::Cache("HOME is not set".into()))?;
-
-        Ok(PathBuf::from(home).join("Library/Application Support/dev.planche.app/cache.sqlite"))
+        Ok(crate::platform::data_dir()
+            .map_err(|error| Error::Cache(error.to_string()))?
+            .join("cache.sqlite"))
     }
 
     pub fn open_default() -> Result<Self> {

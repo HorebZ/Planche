@@ -313,33 +313,14 @@ impl DeviceFlow {
             .user_code
             .clone();
 
-        tokio::task::spawn_blocking(move || {
-            use std::io::Write;
-            use std::process::{Command, Stdio};
-
-            let mut child = Command::new("/usr/bin/pbcopy")
-                .stdin(Stdio::piped())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()?;
-            let written = child
-                .stdin
-                .take()
-                .expect("piped stdin")
-                .write_all(code.as_bytes());
-            let status = child.wait()?;
-
-            written?;
-
-            if !status.success() {
-                return Err(std::io::Error::other("clipboard is unavailable"));
-            }
-
-            Ok(())
-        })
-        .await
-        .map_err(|_| Error::OAuth("could not copy the code; select and copy it manually".into()))?
-        .map_err(|_| Error::OAuth("could not copy the code; select and copy it manually".into()))
+        tokio::task::spawn_blocking(move || crate::platform::clipboard::copy(&code))
+            .await
+            .map_err(|_| {
+                Error::OAuth("could not copy the code; select and copy it manually".into())
+            })?
+            .map_err(|_| {
+                Error::OAuth("could not copy the code; select and copy it manually".into())
+            })
     }
 }
 

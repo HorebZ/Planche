@@ -55,6 +55,28 @@ designated requirements remain identical. This opt-in test uses the real Keychai
 
 ## Development
 
+### Linux portability
+
+Linux builds are under development (#76). Install the [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/#linux),
+Bun and Rust, then run `bun install` and `bun run dev` from the root. Skip
+`setup:signing`: the signed Cargo runner is macOS-only. Copying an OAuth code uses
+`wl-copy` from `wl-clipboard` on Wayland, or `xclip` on X11; if unavailable, copy
+the displayed code manually.
+
+Use `PLANCHE_TOKEN` for development until secure session storage lands in #78.
+Persistent sign-in and update installation currently return an explicit unsupported
+error on Linux; they never fall back to plaintext or the macOS installer.
+The app and CLI share `$XDG_DATA_HOME/dev.planche.app` (default
+`~/.local/share/dev.planche.app`). Relative XDG paths are ignored. `PLANCHE_CACHE`
+still overrides the database location; the session lock stays in the app data directory.
+The database contains pending mutations, so it is not stored in `XDG_CACHE_HOME`.
+
+Run `cargo build --workspace` and `bun run check` to verify the native code and
+checks. `bun run --cwd app icons` generates assets on either OS;
+`bun run --cwd app tauri build --debug --no-bundle` also verifies the frontend
+and desktop binary. Linux package publication and native Arch/Wayland validation
+are tracked separately in #81 and #82.
+
 ### Website
 
 The public landing page lives in [`website/`](../website/), independently of the

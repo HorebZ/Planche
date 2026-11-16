@@ -91,7 +91,7 @@ pub fn remember_status(cache: &Cache, token: &str, status: &AuthStatus) -> Resul
     cache.set(&identity_key(token), &json)
 }
 
-/// The token from `PLANCHE_TOKEN`, else from macOS Keychain, read once per process.
+/// The token from `PLANCHE_TOKEN`, else from the platform's credential store, read once per process.
 pub fn load_token() -> Result<String> {
     if let Some(token) = std::env::var("PLANCHE_TOKEN")
         .ok()
