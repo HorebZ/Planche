@@ -151,10 +151,16 @@ test("AppImage downloads stay manual and preserve drafts without restarting", as
   useUi.getState().setUpdatesOpen(true);
   render(<Updates />);
   await expect.poll(() => button("Download verified update").disabled).toBe(false);
+  expect(document.body.textContent).toContain(
+    "Finish or discard your draft before closing Planche.",
+  );
 
   click(button("Download verified update"));
 
   await expect.poll(() => document.body.textContent).toContain("Your verified download is ready.");
+  expect(document.body.textContent).toContain(
+    "Finish or discard your draft before closing Planche.",
+  );
   expect(document.body.textContent).toContain("replace your previous AppImage");
   expect(document.body.textContent).toContain("/home/tester/.local/share");
   expect(calls.install_update).toBeUndefined();
@@ -163,4 +169,11 @@ test("AppImage downloads stay manual and preserve drafts without restarting", as
   await expect.poll(() => calls.open_update_download).toBe(1);
   expect(calls.install_update).toBeUndefined();
   expect(useDrafts.getState().entries.draft?.title).toBe("Keep this draft");
+
+  useDrafts.getState().edit("draft", "");
+
+  await expect.poll(() => document.body.textContent).not.toContain("Finish or discard your draft");
+  expect(document.body.textContent).toContain(
+    "Your account, preferences and queued actions will be kept.",
+  );
 });

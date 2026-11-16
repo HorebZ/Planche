@@ -135,8 +135,10 @@ export function UpdateContent({
       ) : null}
       {status.phase === "available" || status.phase === "ready" ? (
         <p className="text-fg-2 text-sm">
-          {blocked && !manual
-            ? "Finish or discard your draft before restarting."
+          {blocked
+            ? manual
+              ? "Finish or discard your draft before closing Planche."
+              : "Finish or discard your draft before restarting."
             : "Your account, preferences and queued actions will be kept."}
         </p>
       ) : null}
