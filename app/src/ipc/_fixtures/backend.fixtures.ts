@@ -208,6 +208,7 @@ export function installMockBackend(scenario: Scenario) {
       return update;
     },
     install_update: () => null,
+    open_update_download: () => null,
     copy_to_clipboard: () => null,
     auth_oauth_start: () => {
       oauthActive = true;

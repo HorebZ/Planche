@@ -1,4 +1,4 @@
-//! Public alpha releases never use the user's GitHub credentials.
+//! Public releases never use the user's GitHub credentials.
 
 #[cfg_attr(target_os = "macos", path = "update/macos.rs")]
 #[cfg_attr(target_os = "linux", path = "update/linux.rs")]
@@ -17,9 +17,12 @@ use specta::Type;
 
 use crate::{Error, Result};
 
-const ENDPOINT: &str = "https://github.com/HorebZ/Planche/releases/download/alpha/latest.json";
+const ALPHA_ENDPOINT: &str =
+    "https://github.com/HorebZ/Planche/releases/download/alpha/latest.json";
+const STABLE_ENDPOINT: &str =
+    "https://github.com/HorebZ/Planche/releases/download/stable/latest.json";
 const PUBLIC_KEY: &str = include_str!("../alpha-updater.pub");
-const MAX_DOWNLOAD: usize = 128 * 1024 * 1024;
+const MAX_DOWNLOAD: usize = 512 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
@@ -34,6 +37,14 @@ pub enum UpdatePhase {
     Error,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdateKind {
+    Automatic,
+    Deb,
+    Appimage,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct UpdateRelease {
     pub version: String,
@@ -42,6 +53,8 @@ pub struct UpdateRelease {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct UpdateStatus {
+    pub kind: UpdateKind,
+    pub download_path: Option<String>,
     pub current_version: String,
     pub phase: UpdatePhase,
     pub release: Option<UpdateRelease>,
@@ -80,6 +93,8 @@ impl Updater {
     pub fn new(version: &str) -> Self {
         Self {
             status: Mutex::new(UpdateStatus {
+                kind: install::kind(),
+                download_path: None,
                 current_version: version.into(),
                 phase: UpdatePhase::Idle,
                 release: None,
@@ -134,7 +149,7 @@ impl Updater {
         self.publish(UpdatePhase::Checking, &emit);
         let result = async {
             let response = client()?
-                .get(ENDPOINT)
+                .get(endpoint(&self.status().current_version))
                 .timeout(Duration::from_secs(15))
                 .send()
                 .await
@@ -200,19 +215,47 @@ impl Updater {
             .await?;
             verify(&bytes, &asset.signature, PUBLIC_KEY, &release.version)?;
 
+            #[cfg(target_os = "linux")]
+            {
+                let path = install::save(&bytes, &release.version, self.status().kind)?;
+                self.status.lock().expect("update status").download_path = Some(path);
+            }
+
             Ok(bytes)
         }
         .await;
         let bytes = result.map_err(|error| self.failed(error, &emit))?;
-        self.pending
-            .lock()
-            .expect("pending update")
-            .as_mut()
-            .expect("operation holds pending update")
-            .bytes = Some(bytes);
+        #[cfg(target_os = "macos")]
+        {
+            self.pending
+                .lock()
+                .expect("pending update")
+                .as_mut()
+                .expect("operation holds pending update")
+                .bytes = Some(bytes);
+        }
+        #[cfg(target_os = "linux")]
+        drop(bytes);
         self.publish(UpdatePhase::Ready, &emit);
 
         Ok(self.status())
+    }
+
+    pub fn open_download(&self) -> Result<()> {
+        #[cfg(target_os = "linux")]
+        {
+            let status = self.status();
+            let path = status
+                .download_path
+                .as_deref()
+                .ok_or_else(|| Error::Update("download and verify an update first".into()))?;
+
+            install::open_download(std::path::Path::new(path))
+        }
+        #[cfg(not(target_os = "linux"))]
+        Err(Error::Update(
+            "this platform installs updates in the app".into(),
+        ))
     }
 
     /// The shell drains writers before entering this synchronous installation step.
@@ -290,6 +333,14 @@ async fn read_body(
     Ok(bytes)
 }
 
+fn endpoint(version: &str) -> &'static str {
+    if Version::parse(version).is_ok_and(|version| version.pre.is_empty()) {
+        STABLE_ENDPOINT
+    } else {
+        ALPHA_ENDPOINT
+    }
+}
+
 fn target() -> String {
     let os = if cfg!(target_os = "macos") {
         "darwin"
@@ -297,14 +348,23 @@ fn target() -> String {
         std::env::consts::OS
     };
 
-    format!("{os}-{}", std::env::consts::ARCH)
+    let suffix = match install::kind() {
+        UpdateKind::Automatic => "",
+        UpdateKind::Deb => "-deb",
+        UpdateKind::Appimage => "-appimage",
+    };
+
+    format!("{os}-{}{suffix}", std::env::consts::ARCH)
 }
 
 fn select_release(manifest: Manifest, current: &str, target: &str) -> Result<Option<Pending>> {
     let parse =
         |version: &str| Version::parse(version).map_err(|error| Error::Update(error.to_string()));
 
-    if parse(&manifest.version)? <= parse(current)? {
+    let offered = parse(&manifest.version)?;
+    let current = parse(current)?;
+
+    if offered <= current || (current.pre.is_empty() && !offered.pre.is_empty()) {
         return Ok(None);
     }
 
@@ -323,6 +383,21 @@ fn select_release(manifest: Manifest, current: &str, target: &str) -> Result<Opt
         return Err(Error::Update(
             "release requires HTTPS and an update signature".into(),
         ));
+    }
+
+    if target.starts_with("linux-") {
+        let (arch, extension) = match target {
+            "linux-x86_64-deb" => ("amd64", "deb"),
+            "linux-x86_64-appimage" => ("x86_64", "AppImage"),
+            _ => return Err(Error::Update("unsupported Linux update target".into())),
+        };
+        let filename = format!("Planche_{}_{arch}.{extension}", manifest.version);
+
+        if url.path_segments().and_then(|mut parts| parts.next_back()) != Some(filename.as_str()) {
+            return Err(Error::Update(
+                "release package does not match this platform".into(),
+            ));
+        }
     }
 
     Ok(Some(Pending {

@@ -65,6 +65,26 @@ export function UpdatesSection() {
               />
             </State>
           ))}
+          {(["deb", "appimage"] as const).map((kind) => (
+            <State
+              key={kind}
+              label={`${kind} verified download`}
+              className="w-full rounded-lg bg-elevated p-4 shadow-pop"
+            >
+              <UpdateContent
+                status={updateStatus({
+                  kind,
+                  phase: "ready",
+                  release: { version: "0.1.0-alpha.2", notes: "Linux update." },
+                  download_path: `/home/tester/.local/share/dev.planche.app/updates/planche-test/Planche_0.1.0-alpha.2_${kind === "deb" ? "amd64.deb" : "x86_64.AppImage"}`,
+                })}
+                blocked={false}
+                onCheck={() => {}}
+                onInstall={() => {}}
+                onClose={() => {}}
+              />
+            </State>
+          ))}
           <State
             label="unsaved draft"
             className="w-full rounded-lg bg-elevated p-4 shadow-pop"

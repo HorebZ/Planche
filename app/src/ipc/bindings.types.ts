@@ -138,6 +138,7 @@ export const commands = {
 	checkUpdates: () => __TAURI_INVOKE<UpdateStatus>("check_updates"),
 	downloadUpdate: () => __TAURI_INVOKE<UpdateStatus>("download_update"),
 	installUpdate: () => __TAURI_INVOKE<null>("install_update"),
+	openUpdateDownload: () => __TAURI_INVOKE<null>("open_update_download"),
 	/**  Logs a webview timing next to the time since `setup`, for the perf budget. */
 	perfMark: (name: string, ms: number | null) => __TAURI_INVOKE<void>("perf_mark", { name, ms }),
 };
@@ -565,6 +566,8 @@ export type SyncStatusChanged = SyncStatus;
 
 export type UpdateChanged = UpdateStatus;
 
+export type UpdateKind = "automatic" | "deb" | "appimage";
+
 export type UpdatePhase = "idle" | "checking" | "current" | "available" | "downloading" | "ready" | "installing" | "error";
 
 export type UpdateRelease = {
@@ -573,6 +576,8 @@ export type UpdateRelease = {
 };
 
 export type UpdateStatus = {
+	kind: UpdateKind,
+	download_path: string | null,
 	current_version: string,
 	phase: UpdatePhase,
 	release: UpdateRelease | null,

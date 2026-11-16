@@ -972,7 +972,28 @@ pub async fn download_update(app: AppHandle, core: State<'_, Core>) -> Result<Up
 
 #[tauri::command]
 #[specta::specta]
+pub async fn open_update_download(core: State<'_, Core>) -> Result<()> {
+    let updater = core.updates.clone();
+
+    tauri::async_runtime::spawn_blocking(move || updater.open_download())
+        .await
+        .map_err(|_| AppError {
+            kind: ErrorKind::Invalid,
+            message: "Could not open the update download folder".into(),
+        })?
+        .map_err(AppError::from)
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn install_update(app: AppHandle, core: State<'_, Core>) -> Result<()> {
+    if core.updates.status().kind != planche_core::update::UpdateKind::Automatic {
+        return Err(AppError {
+            kind: ErrorKind::Invalid,
+            message: "Close Planche and install the verified download manually".into(),
+        });
+    }
+
     {
         let mut installing = core.installing.lock().expect("installation gate");
 

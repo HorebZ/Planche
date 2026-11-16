@@ -73,13 +73,14 @@ export function UpdateContent({
   onInstall: () => void;
   onClose: () => void;
 }) {
+  const manual = status.kind !== "automatic";
   const labels = {
-    idle: "Check for alpha updates.",
+    idle: "Check for updates.",
     checking: "Checking for updates…",
     current: "You’re up to date.",
     available: `Planche ${status.release?.version ?? ""} is available.`,
     downloading: "Downloading update…",
-    ready: "Your update is ready to install.",
+    ready: manual ? "Your verified download is ready." : "Your update is ready to install.",
     installing: "Installing update…",
     error: "The update could not complete.",
   };
@@ -89,7 +90,8 @@ export function UpdateContent({
   return (
     <div className="flex flex-col gap-4">
       <p className="text-fg-3 text-sm">
-        Installed version {status.current_version} · Alpha channel
+        Installed version {status.current_version} ·{" "}
+        {status.current_version.includes("-") ? "Alpha" : "Stable"} channel
       </p>
       {status.release ? (
         <p className="font-medium tabular-nums">
@@ -133,10 +135,20 @@ export function UpdateContent({
       ) : null}
       {status.phase === "available" || status.phase === "ready" ? (
         <p className="text-fg-2 text-sm">
-          {blocked
+          {blocked && !manual
             ? "Finish or discard your draft before restarting."
             : "Your account, preferences and queued actions will be kept."}
         </p>
+      ) : null}
+      {manual && (status.phase === "available" || status.phase === "ready") ? (
+        <p className="text-fg-2 text-sm">
+          {status.kind === "deb"
+            ? "After downloading, close Planche and install the .deb with your package manager."
+            : "After downloading, close Planche and replace your previous AppImage with the new one."}
+        </p>
+      ) : null}
+      {status.download_path ? (
+        <p className="select-text break-all text-fg-3 text-xs">{status.download_path}</p>
       ) : null}
       <div className="flex justify-end gap-2">
         <Button
@@ -149,10 +161,14 @@ export function UpdateContent({
         {status.phase === "available" || status.phase === "ready" ? (
           <Button
             variant="primary"
-            disabled={blocked}
+            disabled={blocked && !manual}
             onClick={onInstall}
           >
-            Install and restart
+            {manual
+              ? status.phase === "ready"
+                ? "Open download folder"
+                : "Download verified update"
+              : "Install and restart"}
           </Button>
         ) : !busy ? (
           <Button onClick={onCheck}>

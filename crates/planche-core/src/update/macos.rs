@@ -7,6 +7,10 @@ use flate2::read::GzDecoder;
 
 use crate::{Error, Result};
 
+pub(super) fn kind() -> super::UpdateKind {
+    super::UpdateKind::Automatic
+}
+
 pub(super) fn install(bytes: &[u8], version: &str) -> Result<()> {
     let executable = std::env::current_exe().map_err(io)?;
     install_at(bytes, version, &executable)

@@ -28,6 +28,8 @@ function useUpdateStatus(enabled: boolean) {
     enabled,
   });
   const status: UpdateStatus = {
+    kind: "automatic",
+    download_path: null,
     current_version: pkg.version,
     phase: "checking",
     release: null,
@@ -82,6 +84,11 @@ export function Updates() {
     mutationFn: async () => {
       let latest = client.getQueryData<UpdateStatus>(key) ?? status;
 
+      if (latest.kind !== "automatic" && latest.phase === "ready") {
+        await commands.openUpdateDownload();
+        return;
+      }
+
       if (latest.phase === "available") {
         setStatus({ ...latest, phase: "downloading", error: null });
         latest = await commands.downloadUpdate();
@@ -89,6 +96,7 @@ export function Updates() {
       }
 
       if (
+        latest.kind !== "automatic" ||
         latest.phase !== "ready" ||
         Object.values(useDrafts.getState().entries).some((entry) =>
           Boolean(entry.title.trim() || entry.ticket),
@@ -152,13 +160,13 @@ export function Updates() {
     >
       <DialogContent showClose={status.phase !== "installing"}>
         <DialogTitle>Planche updates</DialogTitle>
-        <DialogDescription>Get the latest alpha release.</DialogDescription>
+        <DialogDescription>Get the latest release for your update channel.</DialogDescription>
         <UpdateContent
           status={status}
           blocked={blocked}
           onCheck={() => void query.refetch()}
           onInstall={() => {
-            if (!blocked) {
+            if (!blocked || status.kind !== "automatic") {
               install.mutate();
             }
           }}

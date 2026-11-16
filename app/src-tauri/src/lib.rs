@@ -63,6 +63,7 @@ fn builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::check_updates,
             commands::download_update,
             commands::install_update,
+            commands::open_update_download,
             commands::perf_mark,
         ])
         .events(collect_events![
