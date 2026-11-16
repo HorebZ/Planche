@@ -45,6 +45,20 @@ fn lock_at(path: &Path) -> Result<File> {
     Ok(file)
 }
 
+fn decode(bytes: &[u8]) -> Result<String> {
+    let token = std::str::from_utf8(bytes)
+        .map_err(|_| Error::Credentials("saved token is not valid UTF-8; sign in again".into()))?
+        .trim();
+
+    if token.is_empty() {
+        return Err(Error::Credentials(
+            "saved token is empty; sign in again".into(),
+        ));
+    }
+
+    Ok(token.to_owned())
+}
+
 fn storage_error(error: std::io::Error) -> Error {
     Error::Credentials(error.to_string())
 }

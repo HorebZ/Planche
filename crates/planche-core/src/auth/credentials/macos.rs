@@ -7,6 +7,8 @@ use security_framework::passwords::{self, PasswordOptions};
 
 use crate::error::{Error, Result};
 
+use super::decode;
+
 const SERVICE: &str = "dev.planche.app.auth.login-keychain.v1";
 const ACCOUNT: &str = "github.com";
 
@@ -114,20 +116,6 @@ fn read_legacy(path: &Path) -> Result<String> {
     file.read_to_end(&mut bytes).map_err(storage_error)?;
 
     decode(&bytes)
-}
-
-fn decode(bytes: &[u8]) -> Result<String> {
-    let token = std::str::from_utf8(bytes)
-        .map_err(|_| Error::Credentials("saved token is not valid UTF-8; sign in again".into()))?
-        .trim();
-
-    if token.is_empty() {
-        return Err(Error::Credentials(
-            "saved token is empty; sign in again".into(),
-        ));
-    }
-
-    Ok(token.to_owned())
 }
 
 fn delete_legacy(path: &Path) -> Result<()> {

@@ -63,9 +63,15 @@ Bun and Rust, then run `bun install` and `bun run dev` from the root. Skip
 `wl-copy` from `wl-clipboard` on Wayland, or `xclip` on X11; if unavailable, copy
 the displayed code manually.
 
-Use `PLANCHE_TOKEN` for development until secure session storage lands in #78.
-Persistent sign-in and update installation currently return an explicit unsupported
-error on Linux; they never fall back to plaintext or the macOS installer.
+The Rust credential backend also needs `pkg-config` and the D-Bus development
+package (`libdbus-1-dev` on Debian/Ubuntu, `dbus` on Arch).
+
+Persistent sign-in uses the desktop Secret Service (KWallet or GNOME Keyring).
+Enable its Secret Service interface and unlock the default wallet/keyring when
+prompted. A missing service, cancelled unlock or refused access leaves the session
+unavailable until you retry; there is no plaintext fallback. `PLANCHE_TOKEN`
+remains an optional development override. Update installation is still unavailable
+on Linux until #80.
 The app and CLI share `$XDG_DATA_HOME/dev.planche.app` (default
 `~/.local/share/dev.planche.app`). Relative XDG paths are ignored. `PLANCHE_CACHE`
 still overrides the database location; the session lock stays in the app data directory.
@@ -76,6 +82,15 @@ checks. `bun run --cwd app icons` generates assets on either OS;
 `bun run --cwd app tauri build --debug --no-bundle` also verifies the frontend
 and desktop binary. Linux package publication and native Arch/Wayland validation
 are tracked separately in #81 and #82.
+
+Linux credential integration tests are opt-in: on a disposable D-Bus session with
+an empty, unlocked default keyring, run `PLANCHE_TEST_SECRET_SERVICE=1 cargo test -p
+planche-core session_survives_process_restarts_and_sign_out -- --ignored` with
+`PLANCHE_TOKEN` unset. Run it once with GNOME Keyring and once with KWallet as the
+Secret Service provider. The test starts new processes to exercise the shared
+session and sign-out. The companion `inaccessible_service_refuses_all_operations`
+test requires a missing service or a locked test keyring whose unlock prompts are
+cancelled. Use only disposable keyrings for these tests.
 
 ### Website
 
@@ -232,7 +247,7 @@ After personal sign-in, **Connect organizations…** is available in onboarding 
 the sidebar account menu when this build includes a GitHub App Client ID. It starts
 a separate Device Flow and requires the same GitHub account. Cancelled or rejected
 organization authorization keeps the personal session. Both connections share one
-Keychain item, so restoring them does not add a second credential read. Organization
+platform credential item, so restoring them does not add a second credential read. Organization
 access and refresh tokens rotate without changing the primary offline identity.
 A refusal never falls back to a broad OAuth token or PAT.
 
@@ -290,11 +305,11 @@ The GitHub App flow requests only `offline_access`, which enables token expirati
 and adds no repository permissions. Access tokens expire after eight hours and
 are refreshed before expiry through the shared Rust GitHub client. Device Flow
 refresh uses the public Client ID and refresh token, with no client secret.
-The full rotating session is stored in the existing Keychain item. A stable
+The full rotating session is stored in the existing platform credential item. A stable
 fingerprint of the initially verified credential keeps offline account restoration
 working across rotations; only the current access token is sent to GitHub.
 `auth/session.lock` contains no credentials and serializes refreshes across the
-app and CLI. Failed refresh or Keychain access leaves pending mutations queued.
+app and CLI. Failed refresh or credential-store access leaves pending mutations queued.
 A refresh token that expires or is revoked requires signing in again.
 
 See [GitHub App permissions](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app),
@@ -333,7 +348,7 @@ other owners selectable and explains how to reconnect after authorization.
 See [GitHub's Device Flow documentation](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow)
 and [organization access rules](https://docs.github.com/en/apps/oauth-apps/using-oauth-apps/authorizing-oauth-apps#oauth-apps-and-organizations).
 
-The token is stored encrypted in the classic macOS login Keychain under service
+On macOS, the token is stored encrypted in the classic login Keychain under service
 `dev.planche.app.auth.login-keychain.v1`, account `github.com`, with synchronization
 disabled. This uses the file-based Keychain rather than the data protection
 Keychain: no Touch ID, access-group entitlement, provisioning profile, or paid
@@ -344,7 +359,7 @@ session for the process; GitHub App refresh writes a rotated session back to the
 Keychain only when needed. A refused access leaves the startup lock visible, and only an
 explicit **Retry** attempts access again.
 
-On upgrade, Planche reads the legacy
+On macOS upgrade, Planche reads the legacy
 `~/Library/Application Support/dev.planche.app/auth/token` file only when the
 Keychain item does not exist. It writes the token into the Keychain, reads it back,
 checks that the copy matches, and only then removes the file. A failed write,
@@ -354,9 +369,18 @@ legacy file. Signing out removes both saved credentials but leaves the board cac
 intact. This does not revoke the token on GitHub. Older Keychain services are left
 untouched and are not read.
 
+On Linux, the same serialized session is stored through Secret Service with
+service `dev.planche.app.auth.v1`, username `github.com`, and label
+**Planche GitHub session**. The app and CLI use the same entry in the default
+collection. All accounts and the optional GitHub App connection remain in that
+single entry. The backend reconnects for each storage operation, so retry also
+works after the service restarts. Duplicate matching entries produce an error
+instead of choosing or overwriting one. Tokens stay in Rust, and provider error
+messages are not forwarded to the UI or logs.
+
 `PLANCHE_TOKEN` takes priority over the saved token. It is read at runtime, never
 embedded in the executable or webview, and startup does not copy it into the
-Keychain. With this override, remove it from `.env` and restart to switch accounts
+credential store. With this override, remove it from `.env` and restart to switch accounts
 or stay signed out. Direct `cargo run` commands do not load `.env`; use
 `bun --env-file=.env exec 'cargo run -p planche-cli -- projects'` from the root, or
 export the variable in your terminal.
