@@ -57,7 +57,7 @@ async function publish() {
   const files = (await readdir(directory)).filter((name) =>
     /\.(dmg|app\.tar\.gz(?:\.sig)?|AppImage(?:\.sig)?)$/.test(name),
   );
-  for (const asset of Object.values(incoming.platforms)) {
+  for (const [platform, asset] of Object.entries(incoming.platforms)) {
     const filename = basename(new URL(asset.url).pathname);
     assert(
       files.includes(filename) && files.includes(`${filename}.sig`),
@@ -67,6 +67,10 @@ async function publish() {
       (await readFile(join(directory, `${filename}.sig`), "utf8")).trim() === asset.signature,
       `Signature mismatch for ${filename}`,
     );
+    if (platform.startsWith("darwin-")) {
+      const installer = filename.replace(/\.app\.tar\.gz$/, ".dmg");
+      assert(files.includes(installer), `Missing macOS installer ${installer}`);
+    }
   }
   run(["bun", "run", "check"]);
 

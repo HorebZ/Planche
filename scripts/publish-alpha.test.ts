@@ -2,33 +2,42 @@ import { expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
+import { releaseManifest } from "./release-alpha";
 import { linuxManifest } from "./release-linux";
 
-test("publishing creates the tag before the draft and resumes without replacing artifacts", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "planche-publish-test-"));
-  const bin = join(directory, "bin");
-  const output = join(directory, "output");
-  const version = (
-    await Bun.file(resolve(import.meta.dir, "../app/src-tauri/tauri.conf.json")).json()
-  ).version;
-  const manifest = linuxManifest(version, "appimage-sig");
-  await mkdir(bin);
-  await mkdir(output);
-  await writeFile(
-    join(output, "build.json"),
-    JSON.stringify({ version, commit: "commit", dirty: false }),
-  );
-  await writeFile(join(output, "latest.json"), JSON.stringify(manifest));
-  for (const asset of Object.values(manifest.platforms)) {
-    const name = basename(new URL(asset.url).pathname);
-    await writeFile(join(output, name), "package bytes");
-    await writeFile(join(output, `${name}.sig`), asset.signature);
-  }
-  await writeFile(join(bin, "git"), '#!/bin/sh\nif [ "$1" = "rev-parse" ]; then echo commit; fi\n');
-  await writeFile(join(bin, "bun"), "#!/bin/sh\nexit 0\n");
-  await writeFile(
-    join(bin, "gh"),
-    `#!/usr/bin/python3
+test.each(["linux", "aarch64", "x86_64"])(
+  "publishing %s validates installers and resumes safely",
+  async (platform) => {
+    const directory = await mkdtemp(join(tmpdir(), "planche-publish-test-"));
+    const bin = join(directory, "bin");
+    const output = join(directory, "output");
+    const version = (
+      await Bun.file(resolve(import.meta.dir, "../app/src-tauri/tauri.conf.json")).json()
+    ).version;
+    const manifest =
+      platform === "linux"
+        ? linuxManifest(version, "appimage-sig")
+        : releaseManifest(version, platform, "mac-sig", "Mac release notes");
+    await mkdir(bin);
+    await mkdir(output);
+    await writeFile(
+      join(output, "build.json"),
+      JSON.stringify({ version, commit: "commit", dirty: false }),
+    );
+    await writeFile(join(output, "latest.json"), JSON.stringify(manifest));
+    for (const asset of Object.values(manifest.platforms)) {
+      const name = basename(new URL(asset.url).pathname);
+      await writeFile(join(output, name), "package bytes");
+      await writeFile(join(output, `${name}.sig`), asset.signature);
+    }
+    await writeFile(
+      join(bin, "git"),
+      '#!/bin/sh\nif [ "$1" = "rev-parse" ]; then echo commit; fi\n',
+    );
+    await writeFile(join(bin, "bun"), "#!/bin/sh\nexit 0\n");
+    await writeFile(
+      join(bin, "gh"),
+      `#!/usr/bin/python3
 import json,os,sys,shutil
 from pathlib import Path
 root=Path(os.environ['PLANCHE_PUBLISH_TEST'])
@@ -79,44 +88,68 @@ if args[0]=='release':
  done()
 done('unexpected command',1)
 `,
-  );
-  for (const command of ["gh", "git", "bun"]) {
-    await chmod(join(bin, command), 0o755);
-  }
-
-  try {
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const result = Bun.spawnSync(
-        [process.execPath, resolve(import.meta.dir, "publish-alpha.ts"), output],
-        {
-          env: {
-            ...process.env,
-            PATH: `${bin}:${process.env.PATH}`,
-            PLANCHE_PUBLISH_TEST: directory,
-          },
-        },
-      );
-      if (attempt === 0) {
-        expect(result.exitCode).not.toBe(0);
-        expect(result.stderr.toString()).toContain("simulated publication failure");
-        expect(await Bun.file(join(directory, "alpha/latest.json")).exists()).toBe(false);
-        continue;
-      }
-      expect(result.stderr.toString()).toBe("");
-      expect(result.exitCode).toBe(0);
+    );
+    for (const command of ["gh", "git", "bun"]) {
+      await chmod(join(bin, command), 0o755);
     }
-    const state = JSON.parse(await readFile(join(directory, "state.json"), "utf8"));
-    expect(state.releases[`v${version}`].draft).toBe(false);
-    expect(
-      state.calls.filter(
-        (args: string[]) =>
-          args[0] === "release" && args[1] === "upload" && args[3].endsWith(".AppImage"),
-      ),
-    ).toHaveLength(1);
-    expect(
-      JSON.parse(await readFile(join(directory, "alpha/latest.json"), "utf8")).platforms,
-    ).toEqual(manifest.platforms);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-});
+
+    try {
+      if (platform !== "linux") {
+        await writeFile(join(output, "unrelated.dmg"), "unrelated installer");
+
+        const result = Bun.spawnSync(
+          [process.execPath, resolve(import.meta.dir, "publish-alpha.ts"), output],
+          {
+            env: {
+              ...process.env,
+              PATH: `${bin}:${process.env.PATH}`,
+              PLANCHE_PUBLISH_TEST: directory,
+            },
+          },
+        );
+
+        expect(result.exitCode).not.toBe(0);
+        expect(result.stderr.toString()).toContain("Missing macOS installer");
+        expect(await Bun.file(join(directory, "state.json")).exists()).toBe(false);
+        await rm(join(output, "unrelated.dmg"));
+        await writeFile(join(output, `Planche_${version}_${platform}.dmg`), "installer bytes");
+      }
+
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const result = Bun.spawnSync(
+          [process.execPath, resolve(import.meta.dir, "publish-alpha.ts"), output],
+          {
+            env: {
+              ...process.env,
+              PATH: `${bin}:${process.env.PATH}`,
+              PLANCHE_PUBLISH_TEST: directory,
+            },
+          },
+        );
+        if (attempt === 0) {
+          expect(result.exitCode).not.toBe(0);
+          expect(result.stderr.toString()).toContain("simulated publication failure");
+          expect(await Bun.file(join(directory, "alpha/latest.json")).exists()).toBe(false);
+          continue;
+        }
+        expect(result.stderr.toString()).toBe("");
+        expect(result.exitCode).toBe(0);
+      }
+      const state = JSON.parse(await readFile(join(directory, "state.json"), "utf8"));
+      expect(state.releases[`v${version}`].draft).toBe(false);
+      expect(
+        state.calls.filter(
+          (args: string[]) =>
+            args[0] === "release" &&
+            args[1] === "upload" &&
+            /\.(AppImage|app\.tar\.gz)$/.test(args[3]),
+        ),
+      ).toHaveLength(1);
+      expect(
+        JSON.parse(await readFile(join(directory, "alpha/latest.json"), "utf8")).platforms,
+      ).toEqual(manifest.platforms);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
