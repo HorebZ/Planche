@@ -62,12 +62,18 @@ if args[0]=='release':
   (root/tag).mkdir(exist_ok=True)
  elif action=='upload':
   src=Path(args[3]); target=root/tag/src.name
+  if tag in ('alpha','stable'):
+   version_tag='v'+json.loads(src.read_text())['version']
+   assert not state['releases'][version_tag]['draft'], 'feed must reference a published release'
   assert not target.exists() or '--clobber' in args, 'immutable asset overwritten'
   shutil.copyfile(src,target)
   if not any(a['name']==src.name for a in state['releases'][tag]['assets']): state['releases'][tag]['assets'].append({'name':src.name})
  elif action=='download': shutil.copyfile(root/tag/value('--pattern'),Path(value('--dir'))/value('--pattern'))
  elif action=='edit':
   assert (root/tag/'latest.json').exists(), 'manifest must precede publication'
+  if not state.get('publication_failed'):
+   state['publication_failed']=True
+   done('simulated publication failure',1)
   state['releases'][tag]['draft']=False
  else: done('unexpected action',1)
  done()
@@ -79,7 +85,7 @@ done('unexpected command',1)
   }
 
   try {
-    for (let attempt = 0; attempt < 2; attempt += 1) {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
       const result = Bun.spawnSync(
         [process.execPath, resolve(import.meta.dir, "publish-alpha.ts"), output],
         {
@@ -90,6 +96,12 @@ done('unexpected command',1)
           },
         },
       );
+      if (attempt === 0) {
+        expect(result.exitCode).not.toBe(0);
+        expect(result.stderr.toString()).toContain("simulated publication failure");
+        expect(await Bun.file(join(directory, "alpha/latest.json")).exists()).toBe(false);
+        continue;
+      }
       expect(result.stderr.toString()).toBe("");
       expect(result.exitCode).toBe(0);
     }

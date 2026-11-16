@@ -150,6 +150,10 @@ async function publish() {
     const manifestPath = join(temporary, "latest.json");
     await writeFile(manifestPath, `${JSON.stringify(combined, null, 2)}\n`);
     gh(["release", "upload", tag, manifestPath, "--clobber"]);
+    if (current?.draft) {
+      gh(["release", "edit", tag, "--draft=false"]);
+    }
+
     const feed = version.includes("-alpha.") ? "alpha" : "stable";
     if (!release(feed)) {
       gh([
@@ -167,9 +171,6 @@ async function publish() {
     }
     const previous = await readManifest(feed);
     if (previous && Bun.semver.order(previous.version, version) > 0) {
-      if (current?.draft) {
-        gh(["release", "edit", tag, "--draft=false"]);
-      }
       console.log("Packages published; a newer update feed was preserved.");
       return;
     }
@@ -178,9 +179,6 @@ async function publish() {
       `${JSON.stringify(mergeManifests(previous, combined), null, 2)}\n`,
     );
     gh(["release", "upload", feed, manifestPath, "--clobber"]);
-    if (current?.draft) {
-      gh(["release", "edit", tag, "--draft=false"]);
-    }
   } finally {
     await rm(temporary, { recursive: true, force: true });
   }
