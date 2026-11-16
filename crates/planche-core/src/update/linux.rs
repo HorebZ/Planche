@@ -46,7 +46,7 @@ fn save_at(bytes: &[u8], version: &str, directory: &Path) -> Result<String> {
         .to_str()
         .ok_or_else(|| Error::Update("update path is not valid UTF-8".into()))?
         .to_owned();
-    staging.keep();
+    let _ = staging.keep();
 
     Ok(result)
 }
