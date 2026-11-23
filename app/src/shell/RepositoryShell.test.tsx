@@ -134,7 +134,10 @@ test("shared detail has GitHub state and account-scoped navigation restores filt
     .poll(() => document.querySelector('[data-slot="issue-detail"] h1')?.textContent)
     .toBe("Repository issue 123");
   const detail = get('[data-slot="issue-detail"]');
-  expect(detail.textContent).toContain("StateClosed");
+  const state = [...detail.querySelectorAll("dt")].find(
+    (item) => item.textContent === "GitHub issue state",
+  );
+  expect(state?.nextElementSibling?.textContent).toBe("Closed");
   expect(detail.querySelector('[aria-label="Change project status"]')).toBeNull();
   expect([...detail.querySelectorAll("dt")].map((item) => item.textContent)).not.toContain(
     "Project",

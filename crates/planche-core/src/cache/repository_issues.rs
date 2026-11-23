@@ -44,6 +44,14 @@ impl Cache {
                     intent.apply(content);
                 }
             }
+            data.issues.retain(|content| match content {
+                ItemContent::Issue { state, .. } => match filter.state {
+                    crate::domain::RepositoryIssueState::Open => *state == IssueState::Open,
+                    crate::domain::RepositoryIssueState::Closed => *state == IssueState::Closed,
+                    crate::domain::RepositoryIssueState::All => true,
+                },
+                _ => true,
+            });
             data.group_columns();
         }
         Ok(data)

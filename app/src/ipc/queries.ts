@@ -192,6 +192,8 @@ export function createQueryClient() {
       "issue-publication",
       "sub-issues",
       "issue-deletion",
+      "issue-state",
+      "issue-status-mapping",
     ]) {
       void client.cancelQueries({ queryKey: [family] }, { revert: false, silent: true });
       client.removeQueries({ queryKey: [family] });
@@ -324,6 +326,9 @@ function removeIssueAccess(client: QueryClient, account: string, content: string
   });
   void client.invalidateQueries({ queryKey: ["board"] });
 }
+
+export const issueStateKey = (account: string, content: string) =>
+  ["issue-state", account, content] as const;
 
 export const issueDeletionKey = (account: string, content: string) =>
   ["issue-deletion", account, content] as const;
@@ -600,6 +605,11 @@ export async function listenToCore(client: QueryClient) {
       void client.invalidateQueries({
         queryKey: issueDeletionKey(payload.account, payload.content),
       });
+      void client.invalidateQueries({ queryKey: issueStateKey(payload.account, payload.content) });
+      if (payload.state_changed) {
+        void client.invalidateQueries({ queryKey: ["repository-issues", payload.account] });
+        void client.invalidateQueries({ queryKey: ["sub-issues", payload.account] });
+      }
       if (payload.deleted) {
         forgetDeletedIssue(client, payload.account, payload.content, payload.deleted);
         notify("Issue deleted on GitHub", "success");
@@ -642,7 +652,11 @@ export async function listenToCore(client: QueryClient) {
       }
     }),
     events.mutationFailed.listen(({ payload }) => {
-      if (payload.intent.type === "add_existing" || payload.intent.type === "remove_from_project") {
+      if (
+        payload.partial ||
+        payload.intent.type === "add_existing" ||
+        payload.intent.type === "remove_from_project"
+      ) {
         notify(payload.message, "error");
         return;
       }

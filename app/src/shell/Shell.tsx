@@ -55,6 +55,7 @@ import { type ProjectLayout, usePreferences } from "@/stores/preferences";
 import { useUi } from "@/stores/ui";
 import { LinkedIssuePanel } from "./IssuePanel";
 import { IssuePublication } from "./IssuePublication";
+import { ProjectIssueStatusMapping } from "./IssueState";
 import { ProjectIssueDetail } from "./ProjectIssueDetail";
 import { AddExistingItem } from "./ProjectMembership";
 import { AppSidebar, signOut } from "./Sidebar";
@@ -693,6 +694,14 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
                             (field) => field.name.toLowerCase() === "status" && field.options,
                           )}
                           onRun={actions.run}
+                        />
+                      )}
+                      {project.data?.can_update && (
+                        <ProjectIssueStatusMapping
+                          key={`issue-status-mapping:${auth.data.id}:${projectId}`}
+                          account={auth.data.id}
+                          project={projectId}
+                          fields={project.data.fields}
                         />
                       )}
                       <IssuePublication

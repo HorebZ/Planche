@@ -181,7 +181,7 @@ export function IssueDetail({
             {notice ? <p className="mb-6 text-fg-2">{notice}</p> : null}
             {item ? (
               <dl className="flex flex-wrap items-center gap-2 text-sm">
-                {!githubState ? (
+                {(!githubState || status) && (
                   <div className="min-w-0 max-w-full">
                     <dt className="sr-only">Project</dt>
                     <dd className="inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-fg-3 shadow-card">
@@ -192,10 +192,10 @@ export function IssueDetail({
                       <span className="min-w-0 break-words">{project}</span>
                     </dd>
                   </div>
-                ) : null}
-                {githubState ? (
+                )}
+                {githubState && (
                   <div>
-                    <dt className="sr-only">State</dt>
+                    <dt className="sr-only">GitHub issue state</dt>
                     <dd className="inline-flex min-h-8 items-center rounded-full bg-card px-3 py-1.5 shadow-card">
                       <StatusChip
                         status={githubState === "open" ? "todo" : "done"}
@@ -203,9 +203,10 @@ export function IssueDetail({
                       />
                     </dd>
                   </div>
-                ) : (
+                )}
+                {(!githubState || status) && (
                   <div className="min-w-0 max-w-full">
-                    <dt className="sr-only">Status</dt>
+                    <dt className="sr-only">Project status</dt>
                     <dd>
                       <Button
                         size="sm"

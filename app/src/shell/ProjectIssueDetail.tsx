@@ -15,6 +15,7 @@ import { type Board, commands, type ViewId } from "@/ipc/bindings.types";
 import { errorMessage, projectQuery } from "@/ipc/queries";
 import { IssueDeletionAction } from "./IssueDeletion";
 import { IssuePublication } from "./IssuePublication";
+import { IssueStateAction } from "./IssueState";
 import { RemoveFromProject } from "./ProjectMembership";
 import { IssueSubIssues } from "./SubIssues";
 
@@ -114,6 +115,7 @@ function ProjectDetail({ board, account, offline, viewId = null, contextNotice, 
       {...props}
       item={card ? cardData(card) : null}
       project={board?.project.title ?? "Project unavailable"}
+      githubState={card?.kind === "issue" ? card.state : undefined}
       status={column ? { name: column.name, tone: statusTone(column.color, column.name) } : null}
       notice={[contextNotice, notice].filter(Boolean).join(" ") || undefined}
       editable={Boolean(card && card.kind !== "redacted")}
@@ -220,6 +222,12 @@ function ProjectDetail({ board, account, offline, viewId = null, contextNotice, 
             sourceUrl={card.url}
             offline={offline}
             onOpenLink={onOpenLink}
+          />
+          <IssueStateAction
+            key={`state:${account}:${card.id}`}
+            account={account}
+            content={card.id}
+            offline={offline}
           />
           <IssueDeletionAction
             account={account}

@@ -2,7 +2,9 @@ use std::future::Future;
 use std::sync::{Arc, Mutex};
 
 use crate::cache::Cache;
-use crate::domain::{ContentId, Issue, IssueActivity, IssueDescription, IssueLoad, UserId};
+use crate::domain::{
+    ContentId, Issue, IssueActivity, IssueDescription, IssueLoad, ItemContent, UserId,
+};
 use crate::intent::Operation;
 use crate::issue::{CommentSubmission, IssueIntent};
 use crate::sync::Remote;
@@ -267,6 +269,15 @@ impl Descriptions {
 
         if !issue.permissions.is_some_and(|permissions| match intent {
             IssueIntent::SetAssignees { .. } => permissions.assign,
+            IssueIntent::SetState { target, .. } => match &issue.content {
+                ItemContent::Issue { state, .. } if *state != target.state() => {
+                    match target.state() {
+                        crate::domain::IssueState::Open => permissions.reopen,
+                        crate::domain::IssueState::Closed => permissions.close,
+                    }
+                }
+                _ => false,
+            },
             IssueIntent::AddComment { .. } => permissions.comment,
             IssueIntent::UpdateBody { .. } => permissions.update,
             IssueIntent::ChangeSubIssue { .. } => permissions.update,
@@ -382,6 +393,7 @@ impl Descriptions {
                         cache.finish_publication(mutation.seq, &outcome)
                     })?;
                     changed(crate::issue::IssueChange {
+                        state_changed: false,
                         account: account.clone(),
                         content: mutation.intent.content_id().clone(),
                         error: None,
@@ -396,6 +408,48 @@ impl Descriptions {
                                 crate::issue::publication::PublicationOutcome::Published { .. }
                             )
                         ),
+                    });
+                    continue 'queue;
+                }
+
+                if matches!(operation, Operation::SetIssueState { .. }) {
+                    use crate::sync::issue_state::{apply, observe};
+                    let mut work = self
+                        .in_session(cache, &session, |cache| cache.state_work(mutation.seq))?
+                        .ok_or_else(|| Error::Cache("missing issue state work".into()))?;
+                    let result = match observe(remote, account, &work).await {
+                        Ok(current) => {
+                            apply(remote, account, &mut work, current, |work, observed| {
+                                self.in_session(cache, &session, |cache| {
+                                    cache.save_observed_issue_state(
+                                        account,
+                                        &work.content,
+                                        observed,
+                                    )?;
+                                    cache.remember_state_work(mutation.seq, work)
+                                })
+                            })
+                            .await
+                        }
+                        Err(error) => Err(error),
+                    };
+
+                    self.in_session(cache, &session, |cache| match &result {
+                        Err(error) if error.is_transient() => {
+                            cache.release(mutation.seq, &error.to_string())
+                        }
+                        _ => cache.remove(mutation.seq),
+                    })?;
+                    if result.as_ref().is_err_and(Error::is_transient) {
+                        return result;
+                    }
+                    changed(crate::issue::IssueChange {
+                        account: account.clone(),
+                        content: work.content,
+                        error: result.err().map(|error| error.to_string()),
+                        sub_issues_changed: false,
+                        deleted: None,
+                        state_changed: true,
                     });
                     continue 'queue;
                 }
@@ -438,6 +492,7 @@ impl Descriptions {
                     }
 
                     changed(crate::issue::IssueChange {
+                        state_changed: false,
                         account: account.clone(),
                         content: content.clone(),
                         deleted,
@@ -510,6 +565,7 @@ impl Descriptions {
                     cache.release(mutation.seq, &error.to_string())?;
                     if matches!(mutation.intent, IssueIntent::AddComment { .. }) {
                         changed(crate::issue::IssueChange {
+                            state_changed: false,
                             account: account.clone(),
                             content: mutation.intent.content_id().clone(),
                             error: None,
@@ -531,6 +587,7 @@ impl Descriptions {
 
             drop(cache);
             changed(crate::issue::IssueChange {
+                state_changed: false,
                 account: account.clone(),
                 content: mutation.intent.content_id().clone(),
                 error: failure.map(|error| error.to_string()),

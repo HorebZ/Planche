@@ -38,6 +38,7 @@ impl Cache {
             "DELETE FROM pending_mutation WHERE content_id = ?1
              OR item_id IN (SELECT id FROM item WHERE content_id = ?1 AND kind = 'ISSUE')
              OR json_extract(intent, '$.content_id') = ?1
+             OR json_extract(issue_state_work, '$.content') = ?1
              OR json_extract(intent, '$.card.id') = ?1
              OR json_extract(intent, '$.change.child') = ?1
              OR json_extract(intent, '$.change.anchor') = ?1

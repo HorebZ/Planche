@@ -14,6 +14,8 @@ import type {
   IssueActivity,
   IssueDescription,
   IssueIntent,
+  IssueStateTarget,
+  IssueStatusMapping,
   ProjectItemChoice,
   ProjectList,
   ProjectMeta,
@@ -242,6 +244,26 @@ export function installMockBackend(scenario: Scenario) {
   const commentSequences = new Map<string, number>();
   const activities = new Map<string, IssueActivity>();
   let failNextComment = false;
+  const pendingStates = new Set<string>();
+  const mappings = new Map<string, IssueStatusMapping[]>();
+  const changeState = (content: string, target: IssueStateTarget) => {
+    const state = target === "open" ? "open" : "closed";
+    for (const source of [board, ...boards.values()]) {
+      for (const card of source?.columns.flatMap((column) => column.cards) ?? []) {
+        if (card.kind === "issue" && card.id === content) {
+          card.state = state;
+        }
+      }
+    }
+    for (const { issue } of repositorySource) {
+      if (issue.id === content) {
+        issue.state = state;
+      }
+    }
+    pendingStates.delete(content);
+    return emit("issue-changed", { account: auth.id, content, state_changed: true, error: null });
+  };
+
   const issueFor = (content: string) => {
     const record = issueRecord({
       content:
@@ -251,8 +273,10 @@ export function installMockBackend(scenario: Scenario) {
         repositorySource.find(({ issue }) => issue.id === content)?.issue ??
         issueRecord().content,
     });
-    if (mayDelete && record.permissions) {
-      record.permissions.delete = true;
+    if (record.permissions && record.content.kind === "issue") {
+      record.permissions.delete = mayDelete;
+      record.permissions.close = record.content.state === "open";
+      record.permissions.reopen = record.content.state === "closed";
     }
     return record;
   };
@@ -696,6 +720,14 @@ export function installMockBackend(scenario: Scenario) {
       };
     },
     sub_issue_change_pending: (args) => subIssuePending.has(String(args.content)),
+    issue_state_pending: (args) => pendingStates.has(String(args.content)),
+    issue_status_mappings: (args) => {
+      const key = `${args.account}:${args.project}`;
+      if (Array.isArray(args.change)) {
+        mappings.set(key, structuredClone(args.change));
+      }
+      return structuredClone(mappings.get(key) ?? []);
+    },
     issue_deletion_pending: (args) => pendingDeletions.has(String(args.content)),
     resolve_sub_issue_candidate: (args) => {
       const issue = references.find((issue) => issue.url === args.url);
@@ -784,6 +816,11 @@ export function installMockBackend(scenario: Scenario) {
     },
     dispatch_issue_intent: (args) => {
       const intent = args.intent as IssueIntent;
+      if (intent.type === "set_state") {
+        pendingStates.add(intent.content_id);
+        setTimeout(() => void changeState(intent.content_id, intent.target), 400);
+        return { type: "accepted", seq: ++dispatchSeq };
+      }
       if (intent.type === "delete_issue") {
         const content = intent.content_id;
         if (!issueFor(content).permissions?.delete || pendingDeletions.has(content)) {
@@ -1029,6 +1066,18 @@ export function installMockBackend(scenario: Scenario) {
         })),
       });
 
+      const sourceColumn = before.columns.find((column) =>
+        column.cards.some((card) => card.item_id === intent.item_id),
+      );
+      const card = sourceColumn?.cards.find((card) => card.item_id === intent.item_id);
+      const mapped =
+        intent.type === "move_card" &&
+        sourceColumn?.option_id !== intent.to &&
+        card?.kind === "issue"
+          ? mappings
+              .get(`${auth.id}:${intent.project_id}`)
+              ?.find((entry) => entry.field_id === intent.field_id && entry.option_id === intent.to)
+          : undefined;
       save(pending(applyIntent(before, intent), true));
 
       if (scenario !== "offline") {
@@ -1083,6 +1132,9 @@ export function installMockBackend(scenario: Scenario) {
               );
             } else {
               save(pending(boards.get(intent.project_id) ?? board ?? before, false));
+              if (mapped && card?.kind === "issue") {
+                await changeState(card.id, mapped.target);
+              }
             }
 
             await changed(intent.project_id);

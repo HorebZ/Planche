@@ -139,6 +139,8 @@ export const commands = {
 	resolveSubIssueCandidate: (account: UserId, url: string) => __TAURI_INVOKE<SubIssueCandidate>("resolve_sub_issue_candidate", { account, url }),
 	subIssueChangePending: (account: UserId, content: ContentId) => __TAURI_INVOKE<boolean>("sub_issue_change_pending", { account, content }),
 	issueDeletionPending: (account: UserId, content: ContentId) => __TAURI_INVOKE<boolean>("issue_deletion_pending", { account, content }),
+	issueStatusMappings: (account: UserId, project: ProjectId, change: IssueStatusMapping[] | null) => __TAURI_INVOKE<IssueStatusMapping[]>("issue_status_mappings", { account, project, change }),
+	issueStatePending: (account: UserId, content: ContentId) => __TAURI_INVOKE<boolean>("issue_state_pending", { account, content }),
 	/**  Who can be assigned in `repo`, an `owner/name`. */
 	listAssignableUsers: (repo: string) => __TAURI_INVOKE<User[]>("list_assignable_users", { repo }),
 	syncStatus: () => __TAURI_INVOKE<SyncStatus>("sync_status"),
@@ -346,6 +348,7 @@ export type IssueActivity = {
 };
 
 export type IssueChange = {
+	state_changed: boolean,
 	account: UserId,
 	content: ContentId,
 	error: string | null,
@@ -373,7 +376,7 @@ export type IssueDescription = {
 	error: string | null,
 };
 
-export type IssueIntent = { type: "update_body"; content_id: ContentId; body: string } | { type: "add_comment"; content_id: ContentId; request_id: string; body: string } | { type: "set_assignees"; content_id: ContentId; add: User[]; remove: User[] } | { type: "publish"; content_id: ContentId; action: Publication } | { type: "change_sub_issue"; content_id: ContentId; change: SubIssueChange } | { type: "delete_issue"; content_id: ContentId; confirmation: IssueDeletionConfirmation; probe?: IssueDeletionProbe | null };
+export type IssueIntent = { type: "set_state"; content_id: ContentId; target: IssueStateTarget } | { type: "update_body"; content_id: ContentId; body: string } | { type: "add_comment"; content_id: ContentId; request_id: string; body: string } | { type: "set_assignees"; content_id: ContentId; add: User[]; remove: User[] } | { type: "publish"; content_id: ContentId; action: Publication } | { type: "change_sub_issue"; content_id: ContentId; change: SubIssueChange } | { type: "delete_issue"; content_id: ContentId; confirmation: IssueDeletionConfirmation; probe?: IssueDeletionProbe | null };
 
 export type IssueLoad = { status: "ready"; issue: Issue } | { status: "offline"; issue: Issue | null } | 
 /**  GitHub does not distinguish a deleted issue from one the token cannot see. */
@@ -390,6 +393,14 @@ export type IssuePermissions = {
 };
 
 export type IssueState = "open" | "closed";
+
+export type IssueStateTarget = "open" | "completed" | "not_planned";
+
+export type IssueStatusMapping = {
+	field_id: FieldId,
+	option_id: OptionId,
+	target: IssueStateTarget,
+};
 
 export type ItemContent = { kind: "draft"; id: ContentId; title: string; body?: string | null; edit_error?: string | null; assignees: User[] } | { kind: "issue"; id: ContentId; number: number; title: string; url: string; repo: string; state: IssueState; assignees: User[]; labels: Label[]; details?: CardDetails } | { kind: "pull_request"; id: ContentId; number: number; title: string; url: string; repo: string; state: PullRequestState; is_draft: boolean; assignees: User[]; labels: Label[]; details?: CardDetails } | 
 /**  Content the token cannot read, such as an issue from a private repo. */
@@ -415,6 +426,7 @@ export type LinkedPullRequest = {
 export type MutationFailed = {
 	intent: Intent,
 	message: string,
+	partial: boolean,
 };
 
 /**  ID of a single-select option. GitHub types it `String`, not `ID`. */

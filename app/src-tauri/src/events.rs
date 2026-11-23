@@ -20,6 +20,7 @@ pub struct BoardChanged {
 pub struct MutationFailed {
     pub intent: Intent,
     pub message: String,
+    pub partial: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
@@ -64,16 +65,41 @@ pub fn relay(app: AppHandle, project: ProjectId, mut events: Receiver<SyncEvent>
                     Ok(())
                 }
                 SyncEvent::MutationOk(mutation) => {
+                    if let Some((account, content)) = mutation.issue_state {
+                        let _ = IssueChanged(planche_core::issue::IssueChange {
+                            account,
+                            content,
+                            error: None,
+                            sub_issues_changed: false,
+                            deleted: None,
+                            state_changed: true,
+                        })
+                        .emit(&app);
+                    }
+
                     println!("mutation ok: {}", mutation.intent.item_id());
 
                     changed.emit(&app)
                 }
                 SyncEvent::MutationFailed { mutation, error } => {
+                    if let Some((account, content)) = mutation.issue_state {
+                        let _ = IssueChanged(planche_core::issue::IssueChange {
+                            account,
+                            content,
+                            error: None,
+                            sub_issues_changed: false,
+                            deleted: None,
+                            state_changed: true,
+                        })
+                        .emit(&app);
+                    }
+
                     println!("mutation failed: {} ({error})", mutation.intent.item_id());
 
                     let _ = MutationFailed {
                         intent: mutation.intent,
                         message: error.to_string(),
+                        partial: matches!(error.as_ref(), planche_core::Error::MappedMove(_)),
                     }
                     .emit(&app);
 

@@ -18,6 +18,7 @@ use planche_core::error::Error;
 use planche_core::github::{GithubClient, ops};
 use planche_core::intent::Intent;
 use planche_core::issue::publication::{Publication, PublicationChange, PublicationReceipt};
+use planche_core::issue::state::IssueStatusMapping;
 use planche_core::issue::sub_issues::{SubIssueCandidate, SubIssuePage};
 use planche_core::issue::{self, CommentSubmission, IssueChange, IssueIntent, IssueSender};
 use planche_core::repositories::Repositories;
@@ -871,6 +872,7 @@ pub fn dispatch_issue_intent(
         }
 
         let _ = events::IssueChanged(IssueChange {
+            state_changed: false,
             account,
             content: intent.content_id().clone(),
             error: None,
@@ -947,6 +949,38 @@ pub async fn sub_issue_change_pending(
         .descriptions
         .read_for_account(&account, async {
             core.cache().sub_issue_change_pending(&account, &content)
+        })
+        .await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn issue_status_mappings(
+    core: State<'_, Core>,
+    account: UserId,
+    project: ProjectId,
+    change: Option<Vec<IssueStatusMapping>>,
+) -> Result<Vec<IssueStatusMapping>> {
+    Ok(core
+        .descriptions
+        .read_for_account(&account, async {
+            core.cache()
+                .issue_status_mappings(&account, &project, change)
+        })
+        .await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn issue_state_pending(
+    core: State<'_, Core>,
+    account: UserId,
+    content: ContentId,
+) -> Result<bool> {
+    Ok(core
+        .descriptions
+        .read_for_account(&account, async {
+            core.cache().issue_state_pending(&account, &content)
         })
         .await?)
 }

@@ -275,7 +275,8 @@ fn issue_migration_preserves_legacy_intents_and_the_queue_sequence() {
         mutation,
         Mutation {
             seq,
-            intent: intent.clone()
+            intent: intent.clone(),
+            issue_state: None,
         }
     );
     let replayed = intent::apply(board, &mutation.intent);

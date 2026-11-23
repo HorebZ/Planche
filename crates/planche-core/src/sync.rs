@@ -25,9 +25,50 @@ use crate::issue::publication::{Publication, PublicationOutcome};
 
 #[path = "sync/deletion.rs"]
 pub(crate) mod deletion;
+#[path = "sync/issue_state.rs"]
+pub(crate) mod issue_state;
+use crate::issue::state::{IssueStateTarget, ObservedIssueState};
 
 /// The GitHub calls the engine makes. Tests swap in a fake.
 pub trait Remote: Send + Sync + 'static {
+    fn mapped_project_status(
+        &self,
+        _project: &ProjectId,
+        _item: &ItemId,
+        _field: &crate::domain::FieldId,
+    ) -> impl Future<Output = Result<Option<crate::domain::OptionId>>> + Send {
+        async {
+            Err(Error::IssueState(
+                "Project status is unavailable on this remote.".into(),
+            ))
+        }
+    }
+
+    fn issue_state(
+        &self,
+        _account: &UserId,
+        _content: &ContentId,
+    ) -> impl Future<Output = Result<ObservedIssueState>> + Send {
+        async {
+            Err(Error::IssueState(
+                "Issue state is unavailable on this remote.".into(),
+            ))
+        }
+    }
+
+    fn set_issue_state(
+        &self,
+        _content: &ContentId,
+        _target: IssueStateTarget,
+        _current: &ObservedIssueState,
+    ) -> impl Future<Output = Result<()>> + Send {
+        async {
+            Err(Error::IssueState(
+                "Issue state changes are unavailable on this remote.".into(),
+            ))
+        }
+    }
+
     fn issue_deletion_target(
         &self,
         _account: &UserId,
@@ -118,6 +159,32 @@ pub trait Remote: Send + Sync + 'static {
 }
 
 impl Remote for GithubClient {
+    fn mapped_project_status(
+        &self,
+        project: &ProjectId,
+        item: &ItemId,
+        field: &crate::domain::FieldId,
+    ) -> impl Future<Output = Result<Option<crate::domain::OptionId>>> + Send {
+        ops::mapped_project_status(self, project, item, field)
+    }
+
+    fn issue_state(
+        &self,
+        account: &UserId,
+        content: &ContentId,
+    ) -> impl Future<Output = Result<ObservedIssueState>> + Send {
+        ops::issue_state(self, account, content)
+    }
+
+    fn set_issue_state(
+        &self,
+        content: &ContentId,
+        target: IssueStateTarget,
+        current: &ObservedIssueState,
+    ) -> impl Future<Output = Result<()>> + Send {
+        ops::set_issue_state(self, content, target, current)
+    }
+
     fn issue_deletion_target(
         &self,
         account: &UserId,
@@ -338,7 +405,25 @@ pub async fn flush<R: Remote>(
 ) -> Result<()> {
     while let Some(mut mutation) = cache.claim_next(project)? {
         let board = cache.board(project, None)?;
-        let result = send(remote, &mutation.intent, board.as_ref()).await;
+        let result = if let (Some(mut work), Some(account), Some(board)) = (
+            cache.state_work(mutation.seq)?,
+            cache.mutation_account()?,
+            board.as_ref(),
+        ) {
+            mutation.issue_state = Some((account.clone(), work.content.clone()));
+            let result =
+                issue_state::mapped_move(cache, remote, &account, &mutation, board, &mut work)
+                    .await;
+            if work.project_steps > 0 || work.project_sent {
+                result
+                    .map_err(|error| Error::MappedMove(Box::new(error)))
+                    .map(|()| None)
+            } else {
+                result.map(|()| None)
+            }
+        } else {
+            send(remote, &mutation.intent, board.as_ref()).await
+        };
         let result = if matches!(
             mutation.intent,
             Intent::AddExisting {
@@ -883,13 +968,15 @@ impl<R: Remote> Engine<R> {
         let mut result = Flushed::Empty;
 
         flush(&mut self.cache, &self.remote, &project, |sent| {
-            let intent = match &sent {
-                Sent::Ok(mutation) | Sent::Failed(mutation, _) => &mutation.intent,
+            let mutation = match &sent {
+                Sent::Ok(mutation) | Sent::Failed(mutation, _) => mutation,
             };
+            let intent = &mutation.intent;
             if matches!(
                 intent,
                 Intent::AddExisting { .. } | Intent::RemoveFromProject { .. }
-            ) {
+            ) || mutation.issue_state.is_some()
+            {
                 result = Flushed::Membership;
             } else if matches!(result, Flushed::Empty) {
                 result = Flushed::Sent;

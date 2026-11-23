@@ -28,6 +28,7 @@ use deletion::{IssueDeletionConfirmation, IssueDeletionProbe};
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct IssueChange {
+    pub state_changed: bool,
     pub account: UserId,
     pub content: ContentId,
     pub error: Option<String>,
@@ -142,6 +143,10 @@ pub fn spawn(
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum IssueIntent {
+    SetState {
+        content_id: ContentId,
+        target: state::IssueStateTarget,
+    },
     UpdateBody {
         content_id: ContentId,
         body: String,
@@ -172,10 +177,14 @@ pub enum IssueIntent {
     },
 }
 
+#[path = "issue.state.rs"]
+pub mod state;
+
 impl IssueIntent {
     pub fn content_id(&self) -> &ContentId {
         match self {
-            Self::SetAssignees { content_id, .. }
+            Self::SetState { content_id, .. }
+            | Self::SetAssignees { content_id, .. }
             | Self::Publish { content_id, .. }
             | Self::ChangeSubIssue { content_id, .. }
             | Self::DeleteIssue { content_id, .. }
@@ -194,7 +203,8 @@ impl IssueIntent {
         }
 
         match self {
-            Self::AddComment { .. }
+            Self::SetState { .. }
+            | Self::AddComment { .. }
             | Self::UpdateBody { .. }
             | Self::Publish { .. }
             | Self::ChangeSubIssue { .. }
@@ -212,6 +222,12 @@ impl IssueIntent {
     }
 
     pub fn to_operations(&self) -> Vec<Operation> {
+        if let Self::SetState { content_id, target } = self {
+            return vec![Operation::SetIssueState {
+                content: content_id.clone(),
+                target: *target,
+            }];
+        }
         if let Self::DeleteIssue {
             content_id,
             confirmation,

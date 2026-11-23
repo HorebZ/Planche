@@ -673,9 +673,13 @@ pub async fn items_page(
 }
 
 /// Sends one mutation. `AddDraftIssue` answers with the new item's ID.
+#[path = "issue_state.rs"]
+mod issue_state;
+pub use issue_state::{issue_state, mapped_project_status, set_issue_state};
+
 pub async fn execute(client: &GithubClient, operation: &Operation) -> Result<Option<ItemId>> {
     let (name, variables) = match operation {
-        Operation::DeleteIssue { .. } => {
+        Operation::SetIssueState { .. } | Operation::DeleteIssue { .. } => {
             return Err(Error::Decode("issue deletion requires verification".into()));
         }
         Operation::AddExistingItem {

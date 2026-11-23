@@ -1,0 +1,39 @@
+query IssueStateTarget($id: ID!) {
+  viewer { id }
+  node(id: $id) {
+    ... on Issue {
+      id state stateReason viewerCanClose viewerCanReopen viewerCanUpdate
+    }
+  }
+}
+
+mutation CloseIssue($id: ID!, $reason: IssueClosedStateReason!) {
+  closeIssue(input: { issueId: $id, stateReason: $reason }) { issue { id } }
+}
+
+mutation ReopenIssue($id: ID!) {
+  reopenIssue(input: { issueId: $id }) { issue { id } }
+}
+
+mutation UpdateIssueCloseReason($id: ID!, $reason: IssueClosedStateReason!) {
+  updateIssue(input: { id: $id, stateInput: { value: CLOSED, stateReason: $reason } }) {
+    issue { id }
+  }
+}
+
+query MappedProjectStatus($id: ID!, $after: String) {
+  node(id: $id) {
+    ... on ProjectV2Item {
+      project { id }
+      fieldValues(first: 100, after: $after) {
+        nodes {
+          ... on ProjectV2ItemFieldSingleSelectValue {
+            optionId
+            field { ... on ProjectV2SingleSelectField { id } }
+          }
+        }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }
+}

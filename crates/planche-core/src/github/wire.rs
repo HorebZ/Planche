@@ -842,3 +842,49 @@ pub(super) struct IssueDeletionVerificationData {
     pub target: Value,
     pub node: Option<Value>,
 }
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct IssueStateNode {
+    pub id: String,
+    #[serde(deserialize_with = "deserialize_issue_state")]
+    pub state: crate::domain::IssueState,
+    pub state_reason: Option<String>,
+    pub viewer_can_close: bool,
+    pub viewer_can_reopen: bool,
+    pub viewer_can_update: bool,
+}
+
+fn deserialize_issue_state<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<crate::domain::IssueState, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "UPPERCASE")]
+    enum State {
+        Open,
+        Closed,
+    }
+    Ok(match State::deserialize(deserializer)? {
+        State::Open => crate::domain::IssueState::Open,
+        State::Closed => crate::domain::IssueState::Closed,
+    })
+}
+
+#[derive(Deserialize)]
+pub(super) struct MappedProjectStatusData {
+    pub node: Option<MappedProjectStatusNode>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct MappedProjectStatusNode {
+    pub project: NodeId,
+    pub field_values: Connection<MappedStatusValue>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct MappedStatusValue {
+    pub option_id: Option<String>,
+    pub field: Option<NodeId>,
+}

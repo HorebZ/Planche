@@ -37,10 +37,14 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0012_draft_body.sql"),
     include_str!("../migrations/0013_issue_publication.sql"),
     include_str!("../migrations/0014_deleted_issues.sql"),
+    include_str!("../migrations/0015_issue_state.sql"),
 ];
 
 #[path = "cache/deletion.rs"]
 mod deletion;
+#[path = "cache/issue_state.rs"]
+mod issue_state;
+use crate::issue::state::StateWork;
 
 #[path = "cache/publication.rs"]
 mod publication;
@@ -61,6 +65,7 @@ pub struct Cache {
 pub struct Mutation {
     pub seq: i64,
     pub intent: Intent,
+    pub issue_state: Option<(UserId, ContentId)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,7 +115,7 @@ impl Cache {
         self.pinned_account = Some(account);
     }
 
-    fn mutation_account(&self) -> Result<Option<UserId>> {
+    pub(crate) fn mutation_account(&self) -> Result<Option<UserId>> {
         match &self.pinned_account {
             Some(account) => Ok(Some(account.clone())),
             None => Ok(self.get("account_id")?.map(UserId)),
@@ -855,6 +860,19 @@ impl Cache {
         }
 
         let account = self.mutation_account()?;
+        let state_work = if let (
+            Some(account),
+            Intent::MoveCard {
+                field_id,
+                to: Some(option),
+                ..
+            },
+        ) = (&account, intent)
+        {
+            self.mapped_issue_move(account, project_id, item_id, field_id, option)?
+        } else {
+            None
+        };
         let account = account.as_ref().map(UserId::as_str);
         let tx = self.write()?;
         if let Some(content) = content
@@ -918,9 +936,21 @@ impl Cache {
         }
 
         if let Intent::MoveCard { placement, .. } = &mut intent {
+            let busy: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM pending_mutation WHERE project_id = ?1 AND item_id = ?2
+                 AND project_account_id IS ?3 AND issue_state_work IS NOT NULL
+                 AND (status = 'in_flight' OR (status = 'pending' AND json_extract(issue_state_work, '$.baseline') IS NOT NULL)))",
+                params![project_id.as_str(), item_id.as_str(), account], |row| row.get(0),
+            )?;
+            if busy {
+                return Err(Error::IssueState(
+                    "Wait for the current mapped move to finish.".into(),
+                ));
+            }
             const PENDING_MOVES: &str = "FROM pending_mutation
                 WHERE project_id = ?1 AND item_id = ?2 AND project_account_id IS ?3 AND status = 'pending'
-                AND json_extract(intent, '$.type') = 'move_card'";
+                AND json_extract(intent, '$.type') = 'move_card'
+                AND (issue_state_work IS NULL OR json_extract(issue_state_work, '$.baseline') IS NULL)";
 
             let replaced: Option<String> = tx
                 .query_row(
@@ -945,16 +975,24 @@ impl Cache {
             )?;
         }
 
+        if let (Some(account), Some(work)) = (account, &state_work)
+            && issue_state::state_pending(&tx, account, &work.content)?
+        {
+            return Err(Error::IssueState(
+                "Wait for the current issue state change to finish.".into(),
+            ));
+        }
         tx.execute(
             &format!(
-                "INSERT INTO pending_mutation (project_id, item_id, intent, project_account_id, created_at)
-                 VALUES (?1, ?2, ?3, ?4, {NOW})"
+                "INSERT INTO pending_mutation (project_id, item_id, intent, project_account_id, issue_state_work, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, {NOW})"
             ),
             params![
                 project_id.as_str(),
                 item_id.as_str(),
                 encode_intent(&intent),
-                account
+                account,
+                state_work.map(|work| serde_json::to_string(&work).expect("work serializes"))
             ],
         )?;
 
@@ -966,8 +1004,26 @@ impl Cache {
     }
 
     pub fn enqueue_issue(&mut self, account: &UserId, intent: &IssueIntent) -> Result<i64> {
+        let state_work = if let IssueIntent::SetState { content_id, target } = intent {
+            let issue = self
+                .issue(crate::description::HOST, account, content_id)?
+                .ok_or(Error::Http(404))?;
+            let ItemContent::Issue { state, .. } = issue.content else {
+                return Err(Error::Http(404));
+            };
+            Some(StateWork::new(content_id.clone(), *target, state))
+        } else {
+            None
+        };
         let tx = self.write()?;
 
+        if state_work.is_some()
+            && issue_state::state_pending(&tx, account.as_str(), intent.content_id())?
+        {
+            return Err(Error::IssueState(
+                "Wait for the current issue state change to finish.".into(),
+            ));
+        }
         if deletion::is_deleted(&tx, intent.content_id())? {
             return Err(Error::IssueDeletion(
                 "This issue was deleted on GitHub.".into(),
@@ -1030,8 +1086,8 @@ impl Cache {
         }
 
         tx.execute(&format!(
-            "INSERT INTO pending_mutation (account_id, content_id, intent, created_at) VALUES (?1, ?2, ?3, {NOW})"),
-            params![account.as_str(), intent.content_id().as_str(), serde_json::to_string(intent).expect("intent serializes")],
+            "INSERT INTO pending_mutation (account_id, content_id, intent, issue_state_work, created_at) VALUES (?1, ?2, ?3, ?4, {NOW})"),
+            params![account.as_str(), intent.content_id().as_str(), serde_json::to_string(intent).expect("intent serializes"), state_work.map(|work| serde_json::to_string(&work).expect("work serializes"))],
         )?;
         let seq = tx.last_insert_rowid();
 
@@ -1108,6 +1164,7 @@ impl Cache {
                 Ok(Mutation {
                     seq,
                     intent: decode_intent(&json)?,
+                    issue_state: None,
                 })
             })
             .transpose()
@@ -1300,6 +1357,9 @@ impl Cache {
         }
 
         write_meta(&tx, meta)?;
+        if let Some(account) = account {
+            issue_state::prune_mappings(&tx, account, meta)?;
+        }
         write_items(&tx, meta, items)?;
 
         if let Some(account) = account {
@@ -1461,31 +1521,37 @@ impl Cache {
     fn items(&self, project: &ProjectId) -> Result<Vec<Item>> {
         let id = project.as_str();
         let mut statement = self.conn.prepare_cached(
-            "SELECT id, kind, content_id, title, number, url, repo, state, is_draft_pr,
-                    is_archived, updated_at, details, draft_body
-             FROM item WHERE project_id = ?1 ORDER BY position",
+            "SELECT item.id, item.kind, item.content_id, item.title, item.number, item.url, item.repo,
+                    COALESCE(UPPER(json_extract(issue.content, '$.state')), item.state),
+                    item.is_draft_pr, item.is_archived, item.updated_at, item.details, item.draft_body
+             FROM item LEFT JOIN issue ON item.kind = 'ISSUE' AND issue.host = 'github.com'
+                  AND issue.account_id = ?2 AND issue.content_id = item.content_id
+             WHERE item.project_id = ?1 ORDER BY item.position",
         )?;
         let mut rows: Vec<ItemRow> = statement
-            .query_map([id], |r| {
-                Ok(ItemRow {
-                    id: r.get(0)?,
-                    kind: r.get(1)?,
-                    content_id: r.get(2)?,
-                    title: r.get(3)?,
-                    number: r.get(4)?,
-                    url: r.get(5)?,
-                    repo: r.get(6)?,
-                    state: r.get(7)?,
-                    is_draft_pr: r.get(8)?,
-                    archived: r.get(9)?,
-                    updated_at: r.get(10)?,
-                    details: r.get(11)?,
-                    draft_body: r.get(12)?,
-                    single_selects: Vec::new(),
-                    assignees: Vec::new(),
-                    labels: Vec::new(),
-                })
-            })?
+            .query_map(
+                params![id, self.mutation_account()?.as_ref().map(UserId::as_str)],
+                |r| {
+                    Ok(ItemRow {
+                        id: r.get(0)?,
+                        kind: r.get(1)?,
+                        content_id: r.get(2)?,
+                        title: r.get(3)?,
+                        number: r.get(4)?,
+                        url: r.get(5)?,
+                        repo: r.get(6)?,
+                        state: r.get(7)?,
+                        is_draft_pr: r.get(8)?,
+                        archived: r.get(9)?,
+                        updated_at: r.get(10)?,
+                        details: r.get(11)?,
+                        draft_body: r.get(12)?,
+                        single_selects: Vec::new(),
+                        assignees: Vec::new(),
+                        labels: Vec::new(),
+                    })
+                },
+            )?
             .collect::<rusqlite::Result<_>>()?;
         let index: HashMap<String, usize> = rows
             .iter()
@@ -1870,6 +1936,12 @@ fn settle_acked(
     account: Option<&UserId>,
     server: Option<Board>,
 ) -> Result<()> {
+    // A mapped move already verified its status. The next snapshot can include a workflow change.
+    tx.execute(
+        "DELETE FROM pending_mutation WHERE project_id = ?1 AND project_account_id IS ?2
+         AND status = 'acked' AND issue_state_work IS NOT NULL",
+        params![project.as_str(), account.map(UserId::as_str)],
+    )?;
     let acked: Vec<(i64, String, i64)> = tx
         .prepare_cached(
             "SELECT seq, intent, acked_at_sync FROM pending_mutation

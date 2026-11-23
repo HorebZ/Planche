@@ -7,6 +7,10 @@ pub type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("{0}")]
+    IssueState(String),
+    #[error("The Project move may have been applied. {0}")]
+    MappedMove(Box<Error>),
+    #[error("{0}")]
     IssueDeletion(String),
     #[error("{0}")]
     ProjectItem(String),
@@ -84,7 +88,7 @@ impl Error {
     /// Any other error from a mutation is definitive.
     pub fn is_transient(&self) -> bool {
         match self {
-            Self::ProjectItemStatus(error) => error.is_transient(),
+            Self::ProjectItemStatus(error) | Self::MappedMove(error) => error.is_transient(),
             Self::Network(_) | Self::RateLimited { .. } | Self::Unauthorized => true,
             Self::Http(status) => *status == 429 || *status >= 500,
             _ => false,
