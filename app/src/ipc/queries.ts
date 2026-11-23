@@ -192,6 +192,7 @@ export function createQueryClient() {
       "issue-publication",
       "sub-issues",
       "issue-deletion",
+      "issue-labels",
       "issue-state",
       "issue-status-mapping",
     ]) {
@@ -319,12 +320,26 @@ function removeIssueAccess(client: QueryClient, account: string, content: string
     client.setQueryData([...key, "fresh"], family === "issue" ? { status: "unavailable" } : null);
   }
 
+  forgetIssueLabelCatalog(client, account, content);
+  const comments = ["issue-comments", "github.com", account, content];
+  void client.cancelQueries({ queryKey: comments }, { revert: false, silent: true });
+  client.setQueryData(comments, []);
   void client.resetQueries({ queryKey: ["sub-issues", account, content] });
   void client.invalidateQueries({
     queryKey: ["repository-issues", account],
     predicate: (query) => source === "deletion" || query.queryKey.at(-1) === "cached",
   });
   void client.invalidateQueries({ queryKey: ["board"] });
+}
+
+export const issueLabelsKey = (account: string, content: string) =>
+  ["issue-labels", account, content] as const;
+
+function forgetIssueLabelCatalog(client: QueryClient, account: string, content: string) {
+  const key = issueLabelsKey(account, content);
+  void client.cancelQueries({ queryKey: key }, { revert: false, silent: true });
+  client.setQueryData([...key, "cached"], { catalog: null, pending: false });
+  client.setQueryData([...key, "fresh"], { status: "read_only" });
 }
 
 export const issueStateKey = (account: string, content: string) =>
@@ -371,7 +386,6 @@ function forgetDeletedIssue(
   }));
 
   removeIssueAccess(client, account, content, "deletion");
-  client.setQueryData(["issue-comments", "github.com", account, content], []);
 }
 
 export const cachedActivityQuery = (account: string, content: string) =>
@@ -606,8 +620,25 @@ export async function listenToCore(client: QueryClient) {
         queryKey: issueDeletionKey(payload.account, payload.content),
       });
       void client.invalidateQueries({ queryKey: issueStateKey(payload.account, payload.content) });
+      const labels = issueLabelsKey(payload.account, payload.content);
+      if (payload.labels === "unavailable") {
+        removeIssueAccess(client, payload.account, payload.content, "issue-labels");
+      } else if (payload.labels === "read_only") {
+        forgetIssueLabelCatalog(client, payload.account, payload.content);
+      } else {
+        void client.invalidateQueries({
+          queryKey: payload.labels === "updated" ? labels : [...labels, "cached"],
+        });
+      }
+      if (payload.labels) {
+        void client.invalidateQueries({ queryKey: ["repository-options", payload.account] });
+      }
+      void client.invalidateQueries({
+        queryKey: ["repository-issues", payload.account],
+        predicate: (query) =>
+          Boolean(payload.labels) || payload.state_changed || query.queryKey.at(-1) === "cached",
+      });
       if (payload.state_changed) {
-        void client.invalidateQueries({ queryKey: ["repository-issues", payload.account] });
         void client.invalidateQueries({ queryKey: ["sub-issues", payload.account] });
       }
       if (payload.deleted) {

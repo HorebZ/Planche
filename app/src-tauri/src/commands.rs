@@ -17,6 +17,7 @@ use planche_core::domain::{
 use planche_core::error::Error;
 use planche_core::github::{GithubClient, ops};
 use planche_core::intent::Intent;
+use planche_core::issue::labels::{CachedIssueLabels, IssueLabelCatalog, IssueLabelChange};
 use planche_core::issue::publication::{Publication, PublicationChange, PublicationReceipt};
 use planche_core::issue::state::IssueStatusMapping;
 use planche_core::issue::sub_issues::{SubIssueCandidate, SubIssuePage};
@@ -872,6 +873,7 @@ pub fn dispatch_issue_intent(
         }
 
         let _ = events::IssueChanged(IssueChange {
+            labels: None,
             state_changed: false,
             account,
             content: intent.content_id().clone(),
@@ -983,6 +985,60 @@ pub async fn issue_state_pending(
             core.cache().issue_state_pending(&account, &content)
         })
         .await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn cached_issue_labels(
+    core: State<'_, Core>,
+    account: UserId,
+    content: ContentId,
+) -> Result<CachedIssueLabels> {
+    Ok(core
+        .descriptions
+        .read_for_account(&account, async {
+            core.cache().cached_issue_labels(&account, &content)
+        })
+        .await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn refresh_issue_label_catalog(
+    app: AppHandle,
+    core: State<'_, Core>,
+    account: UserId,
+    content: ContentId,
+) -> Result<IssueLabelCatalog> {
+    let client = core.client()?;
+    let result = core
+        .descriptions
+        .refresh_issue_label_catalog(
+            &core.reader,
+            &account,
+            &content,
+            ops::issue_labels(&client, &account, &content, true),
+        )
+        .await?;
+
+    let labels = match result {
+        IssueLabelCatalog::Ready { .. } => None,
+        IssueLabelCatalog::ReadOnly => Some(IssueLabelChange::ReadOnly),
+        IssueLabelCatalog::Unavailable => Some(IssueLabelChange::Unavailable),
+    };
+    if labels.is_some() {
+        let _ = events::IssueChanged(IssueChange {
+            labels,
+            account,
+            content,
+            error: None,
+            state_changed: false,
+            sub_issues_changed: false,
+            deleted: None,
+        })
+        .emit(&app);
+    }
+    Ok(result)
 }
 
 #[tauri::command]

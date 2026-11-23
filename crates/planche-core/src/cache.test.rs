@@ -417,6 +417,7 @@ fn shared_content_keeps_each_projects_status_and_replays_global_actions_in_both(
     if let ItemContent::Issue { title, labels, .. } = &mut updated.content {
         *title = "Shared updated title".into();
         labels.push(Label {
+            id: None,
             name: "shared".into(),
             color: "ffffff".into(),
         });

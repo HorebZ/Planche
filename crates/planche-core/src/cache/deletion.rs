@@ -58,6 +58,10 @@ impl Cache {
             )?;
         }
         tx.execute("DELETE FROM issue_comment WHERE content_id = ?1", [id])?;
+        tx.execute(
+            "DELETE FROM issue_label_catalog WHERE content_id = ?1",
+            [id],
+        )?;
         let repository_pages = tx.prepare(
             "SELECT rowid, data FROM repository_issue_cache WHERE filter != 'options'
              AND EXISTS(SELECT 1 FROM json_each(data, '$.issues') WHERE json_extract(value, '$.id') = ?1)"

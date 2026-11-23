@@ -531,6 +531,7 @@ pub(super) struct User {
 
 #[derive(Deserialize)]
 pub(super) struct Label {
+    pub id: Option<String>,
     pub name: String,
     pub color: String,
 }
@@ -887,4 +888,29 @@ pub(super) struct MappedProjectStatusNode {
 pub(super) struct MappedStatusValue {
     pub option_id: Option<String>,
     pub field: Option<NodeId>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct IssueLabelsNode {
+    pub viewer_can_label: bool,
+    pub labels: Option<Connection<Label>>,
+    pub repository: Option<IssueLabelRepository>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct IssueLabelRepository {
+    pub labels: Option<Connection<Label>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct IssueLabelsMutationData {
+    pub add_labels_to_labelable: Option<IssueLabelsMutation>,
+    pub remove_labels_from_labelable: Option<IssueLabelsMutation>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct IssueLabelsMutation {
+    pub labelable: Option<NodeId>,
 }

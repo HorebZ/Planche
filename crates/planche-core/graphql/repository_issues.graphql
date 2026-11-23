@@ -12,7 +12,7 @@ query RepositoryIssues($id: ID!, $after: String, $states: [IssueState!], $labels
           comments { totalCount }
           repository { nameWithOwner }
           assignees(first: 100) { nodes { id login avatarUrl } }
-          labels(first: 100) { nodes { name color } }
+          labels(first: 100) { nodes { id name color } }
           issueDependenciesSummary { blockedBy blocking }
           closedByPullRequestsReferences(first: 100, includeClosedPrs: true) {
             totalCount
@@ -33,7 +33,7 @@ query RepositoryIssueOptions($id: ID!, $labelsAfter: String, $milestonesAfter: S
     ... on Repository {
       labels(first: 100, after: $labelsAfter) @include(if: $labels) {
         pageInfo { hasNextPage endCursor }
-        nodes { name color }
+        nodes { id name color }
       }
       milestones(first: 100, after: $milestonesAfter, states: [OPEN, CLOSED]) @include(if: $milestones) {
         pageInfo { hasNextPage endCursor }

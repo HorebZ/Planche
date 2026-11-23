@@ -33,23 +33,84 @@ impl Cache {
         // The shared record owns newer issue details and pending issue intents across every context.
         if let Some(data) = &mut data {
             let intents = self.issue_intents(account)?;
-            for content in &mut data.issues {
-                if let ItemContent::Issue { id, .. } = content
-                    && let Some(issue) = self.issue("github.com", account, id)?
-                    && issue.fetched_at >= data.fetched_at
+            let verified: std::collections::HashSet<ContentId> = self.conn.prepare_cached(
+                "SELECT content_id FROM issue WHERE host = 'github.com' AND account_id = ?1 AND labels_verified_at >= ?2",
+            )?.query_map(params![account.as_str(), &data.fetched_at], |row| row.get(0).map(ContentId))?
+                .collect::<rusqlite::Result<_>>()?;
+            let mut edited = verified.clone();
+            edited.extend(intents.iter().filter_map(|intent| match intent {
+                IssueIntent::EditLabels { content_id, .. } => Some(content_id.clone()),
+                _ => None,
+            }));
+            if !filter.labels.is_empty() && !edited.is_empty() {
+                let unfiltered = filter_key(&RepositoryIssueFilter {
+                    labels: Vec::new(),
+                    ..filter.clone()
+                });
+                if let Some(source) =
+                    self.repository_data::<RepositoryIssues>(account, repository, &unfiltered)?
                 {
-                    *content = issue.content;
+                    let present: std::collections::HashSet<_> = data
+                        .issues
+                        .iter()
+                        .filter_map(|content| match content {
+                            ItemContent::Issue { id, .. } => Some(id.clone()),
+                            _ => None,
+                        })
+                        .collect();
+                    data.issues
+                        .extend(source.issues.into_iter().filter(|content| {
+                            matches!(content, ItemContent::Issue { id, .. }
+                            if !present.contains(id) && edited.contains(id))
+                        }));
+                    data.issues.sort_by_key(|content| match content {
+                        ItemContent::Issue { number, .. } => std::cmp::Reverse(*number),
+                        _ => std::cmp::Reverse(0),
+                    });
+                }
+            }
+            for content in &mut data.issues {
+                if let ItemContent::Issue { id, labels, .. } = content
+                    && let Some(mut issue) = self.issue("github.com", account, id)?
+                {
+                    if issue.fetched_at >= data.fetched_at {
+                        if !issue.complete
+                            && !verified.contains(id)
+                            && let ItemContent::Issue { labels: shared, .. } = &mut issue.content
+                        {
+                            std::mem::swap(shared, labels);
+                        }
+                        *content = issue.content;
+                    } else if verified.contains(id)
+                        && let ItemContent::Issue {
+                            labels: observed, ..
+                        } = issue.content
+                    {
+                        *labels = observed;
+                    }
                 }
                 for intent in &intents {
                     intent.apply(content);
                 }
             }
             data.issues.retain(|content| match content {
-                ItemContent::Issue { state, .. } => match filter.state {
-                    crate::domain::RepositoryIssueState::Open => *state == IssueState::Open,
-                    crate::domain::RepositoryIssueState::Closed => *state == IssueState::Closed,
-                    crate::domain::RepositoryIssueState::All => true,
-                },
+                ItemContent::Issue {
+                    id, state, labels, ..
+                } => {
+                    let matches_state = match filter.state {
+                        crate::domain::RepositoryIssueState::Open => *state == IssueState::Open,
+                        crate::domain::RepositoryIssueState::Closed => *state == IssueState::Closed,
+                        crate::domain::RepositoryIssueState::All => true,
+                    };
+                    matches_state
+                        && (!edited.contains(id)
+                            || filter.labels.is_empty()
+                            || filter.labels.iter().any(|name| {
+                                labels
+                                    .iter()
+                                    .any(|label| label.name.eq_ignore_ascii_case(name))
+                            }))
+                }
                 _ => true,
             });
             data.group_columns();
@@ -120,7 +181,7 @@ impl Cache {
         }
         if let Some(after) = after {
             let Some(previous) = self
-                .repository_issues(account, repository, filter)?
+                .repository_data::<RepositoryIssues>(account, repository, &filter_key(filter))?
                 .filter(|data| data.next_cursor.as_deref() == Some(after))
             else {
                 return self.repository_issues(account, repository, filter);
@@ -168,7 +229,6 @@ impl Cache {
         }
         for id in ids {
             self.invalidate_issue("github.com", account, &id)?;
-            self.conn.execute("UPDATE issue_description SET body = NULL, fetched_at = NULL, revision = revision + 1 WHERE host = 'github.com' AND account_id = ?1 AND content_id = ?2", params![account.as_str(), id.as_str()])?;
         }
         Ok(())
     }

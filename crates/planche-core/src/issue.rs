@@ -28,6 +28,7 @@ use deletion::{IssueDeletionConfirmation, IssueDeletionProbe};
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct IssueChange {
+    pub labels: Option<labels::IssueLabelChange>,
     pub state_changed: bool,
     pub account: UserId,
     pub content: ContentId,
@@ -143,6 +144,11 @@ pub fn spawn(
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum IssueIntent {
+    EditLabels {
+        content_id: ContentId,
+        add: Vec<crate::domain::Label>,
+        remove: Vec<String>,
+    },
     SetState {
         content_id: ContentId,
         target: state::IssueStateTarget,
@@ -180,10 +186,14 @@ pub enum IssueIntent {
 #[path = "issue.state.rs"]
 pub mod state;
 
+#[path = "issue.labels.rs"]
+pub mod labels;
+
 impl IssueIntent {
     pub fn content_id(&self) -> &ContentId {
         match self {
-            Self::SetState { content_id, .. }
+            Self::EditLabels { content_id, .. }
+            | Self::SetState { content_id, .. }
             | Self::SetAssignees { content_id, .. }
             | Self::Publish { content_id, .. }
             | Self::ChangeSubIssue { content_id, .. }
@@ -194,7 +204,13 @@ impl IssueIntent {
     }
 
     pub fn apply(&self, content: &mut ItemContent) {
-        let ItemContent::Issue { id, assignees, .. } = content else {
+        let ItemContent::Issue {
+            id,
+            assignees,
+            labels: current_labels,
+            ..
+        } = content
+        else {
             return;
         };
 
@@ -203,6 +219,7 @@ impl IssueIntent {
         }
 
         match self {
+            Self::EditLabels { add, remove, .. } => labels::apply(current_labels, add, remove),
             Self::SetState { .. }
             | Self::AddComment { .. }
             | Self::UpdateBody { .. }
@@ -222,6 +239,29 @@ impl IssueIntent {
     }
 
     pub fn to_operations(&self) -> Vec<Operation> {
+        if let Self::EditLabels {
+            content_id,
+            add,
+            remove,
+        } = self
+        {
+            let mut operations = Vec::new();
+            if !add.is_empty() {
+                operations.push(Operation::ChangeIssueLabels {
+                    content: content_id.clone(),
+                    add: true,
+                    labels: add.iter().filter_map(|label| label.id.clone()).collect(),
+                });
+            }
+            if !remove.is_empty() {
+                operations.push(Operation::ChangeIssueLabels {
+                    content: content_id.clone(),
+                    add: false,
+                    labels: remove.clone(),
+                });
+            }
+            return operations;
+        }
         if let Self::SetState { content_id, target } = self {
             return vec![Operation::SetIssueState {
                 content: content_id.clone(),

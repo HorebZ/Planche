@@ -34,6 +34,7 @@ export function IssueDetail({
   onNext,
   onStatus,
   onAssign,
+  labelAction,
   onGitHub,
   onEditTitle,
   children,
@@ -54,6 +55,7 @@ export function IssueDetail({
   onNext?: () => void;
   onStatus?: () => void;
   onAssign?: () => void;
+  labelAction?: ReactNode;
   onGitHub?: () => void;
   onEditTitle?: () => void;
   children?: ReactNode;
@@ -258,18 +260,20 @@ export function IssueDetail({
                     </Button>
                   </dd>
                 </div>
-                {item.labels.length ? (
+                {item.labels.length || labelAction ? (
                   <div className="contents">
                     <dt className="sr-only">Labels</dt>
                     <dd className="contents">
                       {item.labels.map((label) => (
                         <LabelChip
                           key={label.name}
-                          {...label}
+                          name={label.name}
+                          color={label.color}
                           title={label.name}
                           className="h-8 min-w-0 max-w-full rounded-full bg-card px-3 font-normal text-sm shadow-card"
                         />
                       ))}
+                      {labelAction}
                     </dd>
                   </div>
                 ) : null}

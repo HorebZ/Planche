@@ -677,8 +677,20 @@ pub async fn items_page(
 mod issue_state;
 pub use issue_state::{issue_state, mapped_project_status, set_issue_state};
 
+#[path = "issue_labels.rs"]
+mod issue_labels;
+pub use issue_labels::issue_labels;
+
 pub async fn execute(client: &GithubClient, operation: &Operation) -> Result<Option<ItemId>> {
     let (name, variables) = match operation {
+        Operation::ChangeIssueLabels {
+            content,
+            add,
+            labels,
+        } => {
+            issue_labels::change(client, content, *add, labels).await?;
+            return Ok(None);
+        }
         Operation::SetIssueState { .. } | Operation::DeleteIssue { .. } => {
             return Err(Error::Decode("issue deletion requires verification".into()));
         }
@@ -1101,6 +1113,7 @@ fn labels_from_wire(nodes: wire::Nodes<wire::Label>) -> Vec<Label> {
         .into_iter()
         .flatten()
         .map(|l| Label {
+            id: l.id,
             name: l.name,
             color: l.color,
         })

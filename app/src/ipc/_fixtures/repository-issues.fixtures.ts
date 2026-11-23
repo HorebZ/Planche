@@ -19,8 +19,8 @@ export const repositoryIssues = fixtureFactory<RepositoryIssues>({
 });
 export const repositoryIssueOptions = fixtureFactory<RepositoryIssueOptions>({
   labels: [
-    { name: "bug", color: "d73a4a" },
-    { name: "help", color: "008672" },
+    { id: "L_bug", name: "bug", color: "d73a4a" },
+    { id: "L_help", name: "help", color: "008672" },
   ],
   milestones: [
     { number: 1, title: "v1.3" },

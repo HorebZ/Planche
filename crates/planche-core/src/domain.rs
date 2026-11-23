@@ -168,6 +168,8 @@ pub struct User {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct Label {
+    #[serde(default)]
+    pub id: Option<String>,
     pub name: String,
     /// Hex color without `#`, as GitHub sends it.
     pub color: String,

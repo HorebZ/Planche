@@ -1,0 +1,31 @@
+query IssueLabels($id: ID!, $after: String, $catalog: Boolean!) {
+  viewer { id }
+  node(id: $id) {
+    __typename
+    ... on Issue {
+      id viewerCanLabel
+      labels(first: 100, after: $after) @skip(if: $catalog) {
+        nodes { id name color }
+        pageInfo { hasNextPage endCursor }
+      }
+      repository @include(if: $catalog) {
+        labels(first: 100, after: $after, orderBy: { field: NAME, direction: ASC }) {
+          nodes { id name color }
+          pageInfo { hasNextPage endCursor }
+        }
+      }
+    }
+  }
+}
+
+mutation AddIssueLabels($id: ID!, $labels: [ID!]!) {
+  addLabelsToLabelable(input: { labelableId: $id, labelIds: $labels }) {
+    labelable { ... on Issue { id } }
+  }
+}
+
+mutation RemoveIssueLabels($id: ID!, $labels: [ID!]!) {
+  removeLabelsFromLabelable(input: { labelableId: $id, labelIds: $labels }) {
+    labelable { ... on Issue { id } }
+  }
+}

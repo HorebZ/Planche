@@ -14,6 +14,7 @@ import { notify } from "@/components/ui/toast";
 import { type Board, commands, type ViewId } from "@/ipc/bindings.types";
 import { errorMessage, projectQuery } from "@/ipc/queries";
 import { IssueDeletionAction } from "./IssueDeletion";
+import { IssueLabelsAction } from "./IssueLabels";
 import { IssuePublication } from "./IssuePublication";
 import { IssueStateAction } from "./IssueState";
 import { RemoveFromProject } from "./ProjectMembership";
@@ -116,6 +117,15 @@ function ProjectDetail({ board, account, offline, viewId = null, contextNotice, 
       item={card ? cardData(card) : null}
       project={board?.project.title ?? "Project unavailable"}
       githubState={card?.kind === "issue" ? card.state : undefined}
+      labelAction={
+        account && card?.kind === "issue" ? (
+          <IssueLabelsAction
+            account={account}
+            content={card.id}
+            offline={offline}
+          />
+        ) : null
+      }
       status={column ? { name: column.name, tone: statusTone(column.color, column.name) } : null}
       notice={[contextNotice, notice].filter(Boolean).join(" ") || undefined}
       editable={Boolean(card && card.kind !== "redacted")}

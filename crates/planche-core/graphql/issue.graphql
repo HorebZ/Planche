@@ -14,7 +14,7 @@ query Issue($id: ID!, $assigneesAfter: String, $labelsAfter: String) {
       }
       labels(first: 100, after: $labelsAfter) {
         pageInfo { hasNextPage endCursor }
-        nodes { name color }
+        nodes { id name color }
       }
       parent { title }
       subIssuesSummary { completed total }

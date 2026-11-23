@@ -38,10 +38,13 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0013_issue_publication.sql"),
     include_str!("../migrations/0014_deleted_issues.sql"),
     include_str!("../migrations/0015_issue_state.sql"),
+    include_str!("../migrations/0016_issue_labels.sql"),
 ];
 
 #[path = "cache/deletion.rs"]
 mod deletion;
+#[path = "cache/issue_labels.rs"]
+mod issue_labels;
 #[path = "cache/issue_state.rs"]
 mod issue_state;
 use crate::issue::state::StateWork;
@@ -221,7 +224,6 @@ impl Cache {
 
         if updated == 1 && activity.is_none() {
             self.invalidate_issue(host, account, content)?;
-            tx.execute("UPDATE issue_description SET body = NULL, fetched_at = NULL, revision = revision + 1 WHERE host = ?1 AND account_id = ?2 AND content_id = ?3", params![host, account.as_str(), content.as_str()])?;
         }
 
         if updated == 1
@@ -389,7 +391,7 @@ impl Cache {
             None => (None, None, None),
         };
         let updated = tx.execute(&format!(
-            "UPDATE issue SET content = ?5, complete = 1, permissions = ?6, fetched_at = CASE WHEN ?5 IS NULL THEN NULL ELSE {NOW} END
+            "UPDATE issue SET content = ?5, complete = 1, permissions = ?6, labels_verified_at = CASE WHEN ?5 IS NULL THEN NULL ELSE labels_verified_at END, fetched_at = CASE WHEN ?5 IS NULL THEN NULL ELSE {NOW} END
              WHERE host = ?1 AND account_id = ?2 AND content_id = ?3 AND revision = ?4
              AND NOT (?1 = 'github.com' AND EXISTS(SELECT 1 FROM deleted_issue WHERE content_id = ?3))"),
             params![host, account.as_str(), content.as_str(), revision, json, permissions],
@@ -403,6 +405,13 @@ impl Cache {
             )?;
 
             if let Some((issue, _)) = issue {
+                if issue
+                    .permissions
+                    .as_ref()
+                    .is_some_and(|permissions| !permissions.label)
+                {
+                    issue_labels::clear(&tx, account, content)?;
+                }
                 if host == crate::description::HOST {
                     Self::confirm_issue_body(&tx, account, content, body)?;
                 }
@@ -431,6 +440,7 @@ impl Cache {
                 }
             } else {
                 repository_issues::redact_issue(&tx, account, content)?;
+                issue_labels::clear(&tx, account, content)?;
                 let revision = Self::next_issue_revision(&tx)?;
 
                 tx.execute("UPDATE issue SET revision = ?4 WHERE host = ?1 AND account_id = ?2 AND content_id = ?3", params![host, account.as_str(), content.as_str(), revision])?;
@@ -445,16 +455,23 @@ impl Cache {
         self.issue(host, account, content)
     }
 
-    fn invalidate_issue(&self, host: &str, account: &UserId, content: &ContentId) -> Result<()> {
+    pub(crate) fn invalidate_issue(
+        &self,
+        host: &str,
+        account: &UserId,
+        content: &ContentId,
+    ) -> Result<()> {
         repository_issues::redact_issue(&self.conn, account, content)?;
+        issue_labels::clear(&self.conn, account, content)?;
         let revision = Self::next_issue_revision(&self.conn)?;
 
         self.conn.execute(
             "INSERT INTO issue (host, account_id, content_id, revision) VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT (host, account_id, content_id) DO UPDATE SET content = NULL, permissions = NULL, fetched_at = NULL, revision = excluded.revision",
+             ON CONFLICT (host, account_id, content_id) DO UPDATE SET content = NULL, permissions = NULL, fetched_at = NULL, labels_verified_at = NULL, revision = excluded.revision",
             params![host, account.as_str(), content.as_str(), revision],
         )?;
         self.conn.execute("DELETE FROM pending_mutation WHERE account_id = ?1 AND content_id = ?2 AND project_id IS NULL AND json_extract(intent, '$.type') != 'delete_issue'", params![account.as_str(), content.as_str()])?;
+        self.conn.execute("UPDATE issue_description SET body = NULL, fetched_at = NULL, revision = revision + 1 WHERE host = ?1 AND account_id = ?2 AND content_id = ?3", params![host, account.as_str(), content.as_str()])?;
         self.conn.execute("UPDATE issue_activity SET activity = NULL, fetched_at = NULL, revision = revision + 1 WHERE host = ?1 AND account_id = ?2 AND content_id = ?3", params![host, account.as_str(), content.as_str()])?;
         self.conn.execute("UPDATE issue_comment SET entry = NULL, status = CASE WHEN status = 'sent' THEN 'sent' ELSE 'failed' END, error = 'Issue no longer accessible' WHERE account_id = ?1 AND content_id = ?2", params![account.as_str(), content.as_str()])?;
 
@@ -1367,7 +1384,7 @@ impl Cache {
                 if let ItemContent::Issue { id, .. } = &item.content {
                     tx.execute(&format!(
                         "INSERT INTO issue (host, account_id, content_id, content, fetched_at, revision) VALUES (?1, ?2, ?3, ?4, {NOW}, ?5)
-                         ON CONFLICT (host, account_id, content_id) DO UPDATE SET content = excluded.content, complete = 0, fetched_at = excluded.fetched_at, revision = excluded.revision
+                         ON CONFLICT (host, account_id, content_id) DO UPDATE SET content = excluded.content, complete = 0, fetched_at = excluded.fetched_at, labels_verified_at = NULL, revision = excluded.revision
                          WHERE issue.revision <= excluded.revision"),
                         params![crate::description::HOST, account.as_str(), id.as_str(), serde_json::to_string(&item.content).expect("content serializes"), revision],
                     )?;
@@ -1597,7 +1614,7 @@ impl Cache {
         }
 
         let mut statement = self.conn.prepare_cached(
-            "SELECT l.item_id, l.name, l.color FROM item_label l
+            "SELECT l.item_id, l.name, l.color, l.label_id FROM item_label l
              JOIN item i ON i.id = l.item_id WHERE i.project_id = ?1 ORDER BY l.rowid",
         )?;
 
@@ -1605,6 +1622,7 @@ impl Cache {
             Ok((
                 r.get::<_, String>(0)?,
                 Label {
+                    id: r.get(3)?,
                     name: r.get(1)?,
                     color: r.get(2)?,
                 },
@@ -1798,8 +1816,9 @@ fn write_items(tx: &Transaction, meta: &ProjectMeta, items: &[Item]) -> Result<(
     )?;
     let mut assignee =
         tx.prepare_cached("INSERT INTO item_assignee (item_id, user_id) VALUES (?1, ?2)")?;
-    let mut label =
-        tx.prepare_cached("INSERT INTO item_label (item_id, name, color) VALUES (?1, ?2, ?3)")?;
+    let mut label = tx.prepare_cached(
+        "INSERT INTO item_label (item_id, name, color, label_id) VALUES (?1, ?2, ?3, ?4)",
+    )?;
 
     for (position, i) in (0u32..).zip(items) {
         let id = i.id.as_str();
@@ -1920,7 +1939,7 @@ fn write_items(tx: &Transaction, meta: &ProjectMeta, items: &[Item]) -> Result<(
         }
 
         for l in labels {
-            label.execute(params![id, l.name, l.color])?;
+            label.execute(params![id, l.name, l.color, l.id])?;
         }
     }
 

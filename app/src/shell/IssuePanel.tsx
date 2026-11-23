@@ -12,6 +12,7 @@ import type { ItemContent } from "@/ipc/bindings.types";
 import { cachedIssueQuery, errorMessage, issueQuery } from "@/ipc/queries";
 import { useUi } from "@/stores/ui";
 import { IssueDeletionAction } from "./IssueDeletion";
+import { IssueLabelsAction } from "./IssueLabels";
 import { IssueStateAction } from "./IssueState";
 import { IssueSubIssues } from "./SubIssues";
 
@@ -59,6 +60,16 @@ export function IssuePanel({
       project={issue?.repo ?? repository}
       status={null}
       githubState={issue?.state}
+      labelAction={
+        issue ? (
+          <IssueLabelsAction
+            key={content}
+            account={account}
+            content={content}
+            offline={offline}
+          />
+        ) : null
+      }
       editable={Boolean(issue)}
       notice={
         unavailable

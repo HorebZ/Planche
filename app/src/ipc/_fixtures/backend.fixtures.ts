@@ -16,6 +16,7 @@ import type {
   IssueIntent,
   IssueStateTarget,
   IssueStatusMapping,
+  Label,
   ProjectItemChoice,
   ProjectList,
   ProjectMeta,
@@ -244,6 +245,15 @@ export function installMockBackend(scenario: Scenario) {
   const commentSequences = new Map<string, number>();
   const activities = new Map<string, IssueActivity>();
   let failNextComment = false;
+  const pendingLabels = new Set<string>();
+  const labelCatalog = [
+    ...repositoryOptions.labels,
+    { id: "L_docs", name: "documentation", color: "0075ca" },
+  ];
+  const applyLabels = (current: Label[], add: Label[], remove: string[]) => [
+    ...current.filter((label) => !label.id || !remove.includes(label.id)),
+    ...add.filter((label) => !current.some((old) => old.id === label.id)),
+  ];
   const pendingStates = new Set<string>();
   const mappings = new Map<string, IssueStatusMapping[]>();
   const changeState = (content: string, target: IssueStateTarget) => {
@@ -720,6 +730,11 @@ export function installMockBackend(scenario: Scenario) {
       };
     },
     sub_issue_change_pending: (args) => subIssuePending.has(String(args.content)),
+    cached_issue_labels: (args) => ({
+      catalog: labelCatalog,
+      pending: pendingLabels.has(String(args.content)),
+    }),
+    refresh_issue_label_catalog: () => ({ status: "ready", labels: labelCatalog }),
     issue_state_pending: (args) => pendingStates.has(String(args.content)),
     issue_status_mappings: (args) => {
       const key = `${args.account}:${args.project}`;
@@ -816,6 +831,27 @@ export function installMockBackend(scenario: Scenario) {
     },
     dispatch_issue_intent: (args) => {
       const intent = args.intent as IssueIntent;
+      if (intent.type === "edit_labels") {
+        const { content_id: content, add, remove } = intent;
+        pendingLabels.add(content);
+        setTimeout(() => {
+          for (const source of [board, ...boards.values()]) {
+            for (const card of source?.columns.flatMap((column) => column.cards) ?? []) {
+              if (card.kind === "issue" && card.id === content) {
+                card.labels = applyLabels(card.labels, add, remove);
+              }
+            }
+          }
+          for (const { issue } of repositorySource) {
+            if (issue.id === content) {
+              issue.labels = applyLabels(issue.labels, add, remove);
+            }
+          }
+          pendingLabels.delete(content);
+          void emit("issue-changed", { account: args.account, content, labels: "updated" });
+        }, 400);
+        return { type: "accepted", seq: ++dispatchSeq };
+      }
       if (intent.type === "set_state") {
         pendingStates.add(intent.content_id);
         setTimeout(() => void changeState(intent.content_id, intent.target), 400);

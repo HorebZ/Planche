@@ -102,7 +102,7 @@ test("native issue detail without a Project preserves source scroll and state wh
   await expect(
     detail.getByRole("heading", { name: "Repository issue 90", exact: true }),
   ).toBeVisible();
-  await expect(detail.getByText("State", { exact: true })).toBeVisible();
+  await expect(detail.getByText("GitHub issue state", { exact: true })).toBeVisible();
   await expect(detail.getByText("Closed", { exact: true })).toBeVisible();
   await expect(detail.getByText("Project", { exact: true })).toHaveCount(0);
   await expect(

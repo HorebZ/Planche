@@ -141,6 +141,8 @@ export const commands = {
 	issueDeletionPending: (account: UserId, content: ContentId) => __TAURI_INVOKE<boolean>("issue_deletion_pending", { account, content }),
 	issueStatusMappings: (account: UserId, project: ProjectId, change: IssueStatusMapping[] | null) => __TAURI_INVOKE<IssueStatusMapping[]>("issue_status_mappings", { account, project, change }),
 	issueStatePending: (account: UserId, content: ContentId) => __TAURI_INVOKE<boolean>("issue_state_pending", { account, content }),
+	cachedIssueLabels: (account: UserId, content: ContentId) => __TAURI_INVOKE<CachedIssueLabels>("cached_issue_labels", { account, content }),
+	refreshIssueLabelCatalog: (account: UserId, content: ContentId) => __TAURI_INVOKE<IssueLabelCatalog>("refresh_issue_label_catalog", { account, content }),
 	/**  Who can be assigned in `repo`, an `owner/name`. */
 	listAssignableUsers: (repo: string) => __TAURI_INVOKE<User[]>("list_assignable_users", { repo }),
 	syncStatus: () => __TAURI_INVOKE<SyncStatus>("sync_status"),
@@ -233,6 +235,11 @@ export type BoardView = {
 	name: string,
 	/**  False when the view sorts by a field: cards move between columns, not within one. */
 	manual_order: boolean,
+};
+
+export type CachedIssueLabels = {
+	catalog: Label[] | null,
+	pending: boolean,
 };
 
 export type Card = {
@@ -348,6 +355,7 @@ export type IssueActivity = {
 };
 
 export type IssueChange = {
+	labels: IssueLabelChange | null,
 	state_changed: boolean,
 	account: UserId,
 	content: ContentId,
@@ -376,7 +384,11 @@ export type IssueDescription = {
 	error: string | null,
 };
 
-export type IssueIntent = { type: "set_state"; content_id: ContentId; target: IssueStateTarget } | { type: "update_body"; content_id: ContentId; body: string } | { type: "add_comment"; content_id: ContentId; request_id: string; body: string } | { type: "set_assignees"; content_id: ContentId; add: User[]; remove: User[] } | { type: "publish"; content_id: ContentId; action: Publication } | { type: "change_sub_issue"; content_id: ContentId; change: SubIssueChange } | { type: "delete_issue"; content_id: ContentId; confirmation: IssueDeletionConfirmation; probe?: IssueDeletionProbe | null };
+export type IssueIntent = { type: "edit_labels"; content_id: ContentId; add: Label[]; remove: string[] } | { type: "set_state"; content_id: ContentId; target: IssueStateTarget } | { type: "update_body"; content_id: ContentId; body: string } | { type: "add_comment"; content_id: ContentId; request_id: string; body: string } | { type: "set_assignees"; content_id: ContentId; add: User[]; remove: User[] } | { type: "publish"; content_id: ContentId; action: Publication } | { type: "change_sub_issue"; content_id: ContentId; change: SubIssueChange } | { type: "delete_issue"; content_id: ContentId; confirmation: IssueDeletionConfirmation; probe?: IssueDeletionProbe | null };
+
+export type IssueLabelCatalog = { status: "ready"; labels: Label[] } | { status: "read_only" } | { status: "unavailable" };
+
+export type IssueLabelChange = "updated" | "read_only" | "unavailable";
 
 export type IssueLoad = { status: "ready"; issue: Issue } | { status: "offline"; issue: Issue | null } | 
 /**  GitHub does not distinguish a deleted issue from one the token cannot see. */
@@ -410,6 +422,7 @@ export type ItemContent = { kind: "draft"; id: ContentId; title: string; body?: 
 export type ItemId = string;
 
 export type Label = {
+	id?: string | null,
 	name: string,
 	/**  Hex color without `#`, as GitHub sends it. */
 	color: string,

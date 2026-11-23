@@ -108,7 +108,7 @@ fragment ProjectItemPage on ProjectV2ItemConnection {
         }
         repository { nameWithOwner }
         assignees(first: 10) { nodes { ...UserLite } }
-        labels(first: 10) { nodes { name color } }
+        labels(first: 10) { nodes { id name color } }
       }
       ... on PullRequest {
         id number title url prState: state isDraft updatedAt createdAt
@@ -116,7 +116,7 @@ fragment ProjectItemPage on ProjectV2ItemConnection {
         comments { totalCount }
         repository { nameWithOwner }
         assignees(first: 10) { nodes { ...UserLite } }
-        labels(first: 10) { nodes { name color } }
+        labels(first: 10) { nodes { id name color } }
       }
     }
   }

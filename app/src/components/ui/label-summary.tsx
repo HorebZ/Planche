@@ -11,7 +11,8 @@ export function LabelSummary({ labels }: { labels: CardLabel[] }) {
       {labels.slice(0, 2).map((label) => (
         <LabelChip
           key={label.name}
-          {...label}
+          name={label.name}
+          color={label.color}
           title={label.name}
           className="min-w-0 max-w-[100px]"
         />

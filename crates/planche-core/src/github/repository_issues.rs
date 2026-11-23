@@ -188,6 +188,7 @@ async fn load_options<F: std::future::Future<Output = Result<wire::IssueData>>>(
             options
                 .labels
                 .extend(page.nodes.into_iter().flatten().map(|label| Label {
+                    id: label.id,
                     name: label.name,
                     color: label.color,
                 }));

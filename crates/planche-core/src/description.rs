@@ -3,9 +3,10 @@ use std::sync::{Arc, Mutex};
 
 use crate::cache::Cache;
 use crate::domain::{
-    ContentId, Issue, IssueActivity, IssueDescription, IssueLoad, ItemContent, UserId,
+    ContentId, Issue, IssueActivity, IssueDescription, IssueLoad, ItemContent, Label, UserId,
 };
 use crate::intent::Operation;
+use crate::issue::labels::{IssueLabelCatalog, IssueLabelChange};
 use crate::issue::{CommentSubmission, IssueIntent};
 use crate::sync::Remote;
 use crate::{Error, Result};
@@ -250,6 +251,43 @@ impl Descriptions {
         })
     }
 
+    pub async fn refresh_issue_label_catalog(
+        &self,
+        cache: &Mutex<Cache>,
+        account: &UserId,
+        content: &ContentId,
+        fetch: impl Future<Output = Result<Option<(bool, Vec<Label>)>>>,
+    ) -> Result<IssueLabelCatalog> {
+        let (session, revision) = {
+            let current = self.account.lock().expect("description session");
+            let session = current
+                .as_ref()
+                .filter(|id| id.as_ref() == account)
+                .cloned()
+                .ok_or(Error::NotSignedIn)?;
+            let mut cache = cache.lock().expect("cache lock");
+            let Some(issue) = cache.issue(HOST, account, content)? else {
+                return Ok(IssueLabelCatalog::Unavailable);
+            };
+            if !issue
+                .permissions
+                .is_some_and(|permissions| permissions.label)
+            {
+                return Ok(IssueLabelCatalog::ReadOnly);
+            }
+            (session, cache.begin_issue_label_catalog(account, content)?)
+        };
+
+        let result = match fetch.await {
+            Err(error) if access_denied(&error) => None,
+            result => result?,
+        };
+
+        self.in_session(cache, &session, |cache| {
+            cache.finish_issue_label_catalog(account, content, revision, result)
+        })
+    }
+
     pub fn enqueue_issue(
         &self,
         cache: &Mutex<Cache>,
@@ -269,6 +307,7 @@ impl Descriptions {
 
         if !issue.permissions.is_some_and(|permissions| match intent {
             IssueIntent::SetAssignees { .. } => permissions.assign,
+            IssueIntent::EditLabels { .. } => permissions.label,
             IssueIntent::SetState { target, .. } => match &issue.content {
                 ItemContent::Issue { state, .. } if *state != target.state() => {
                     match target.state() {
@@ -287,6 +326,17 @@ impl Descriptions {
             return Err(Error::Http(403));
         }
 
+        if let IssueIntent::EditLabels {
+            content_id,
+            add,
+            remove,
+        } = intent
+        {
+            let ItemContent::Issue { labels, .. } = &issue.content else {
+                return Err(Error::Http(404));
+            };
+            cache.validate_label_edit(account, content_id, labels, add, remove)?;
+        }
         if let IssueIntent::ChangeSubIssue { content_id, change } = intent {
             change.validate(content_id)?;
         }
@@ -365,6 +415,71 @@ impl Descriptions {
             let Some(mutation) = mutation else {
                 return Ok(());
             };
+            if let IssueIntent::EditLabels { content_id, .. } = &mutation.intent {
+                let start =
+                    self.in_session(cache, &session, |cache| cache.label_step(mutation.seq))?;
+                let result = crate::sync::issue_labels::edit(
+                    remote,
+                    account,
+                    content_id,
+                    mutation.intent.to_operations(),
+                    start,
+                    |step| {
+                        self.in_session(cache, &session, |cache| {
+                            cache.remember_label_step(mutation.seq, step)
+                        })
+                    },
+                )
+                .await;
+
+                let (labels, error) = self.in_session(cache, &session, |cache| match result {
+                    Err(error) if error.is_transient() => {
+                        cache.release(mutation.seq, &error.to_string())?;
+                        Err(error)
+                    }
+                    Err(error) => {
+                        cache.remove(mutation.seq)?;
+                        Ok((IssueLabelChange::Updated, Some(error)))
+                    }
+                    Ok(result) => match result.observed {
+                        None => {
+                            cache.invalidate_issue(HOST, account, content_id)?;
+                            Ok((
+                                IssueLabelChange::Unavailable,
+                                Some(Error::IssueLabels(
+                                    "This issue is no longer accessible.".into(),
+                                )),
+                            ))
+                        }
+                        Some((false, labels)) => {
+                            cache.finish_label_edit(mutation.seq, account, content_id, &labels)?;
+                            cache.label_access_lost(account, content_id)?;
+                            Ok((
+                                IssueLabelChange::ReadOnly,
+                                Some(Error::IssueLabels(
+                                    "You no longer have permission to change this issue's labels."
+                                        .into(),
+                                )),
+                            ))
+                        }
+                        Some((true, labels)) => {
+                            cache.finish_label_edit(mutation.seq, account, content_id, &labels)?;
+                            Ok((IssueLabelChange::Updated, result.failure))
+                        }
+                    },
+                })?;
+                changed(crate::issue::IssueChange {
+                    labels: Some(labels),
+                    state_changed: false,
+                    account: account.clone(),
+                    content: content_id.clone(),
+                    error: error.map(|error| error.to_string()),
+                    sub_issues_changed: false,
+                    deleted: None,
+                });
+                continue 'queue;
+            }
+
             let mut failure = None;
             let mut comment = None;
 
@@ -393,6 +508,7 @@ impl Descriptions {
                         cache.finish_publication(mutation.seq, &outcome)
                     })?;
                     changed(crate::issue::IssueChange {
+                        labels: None,
                         state_changed: false,
                         account: account.clone(),
                         content: mutation.intent.content_id().clone(),
@@ -444,6 +560,7 @@ impl Descriptions {
                         return result;
                     }
                     changed(crate::issue::IssueChange {
+                        labels: None,
                         account: account.clone(),
                         content: work.content,
                         error: result.err().map(|error| error.to_string()),
@@ -492,6 +609,7 @@ impl Descriptions {
                     }
 
                     changed(crate::issue::IssueChange {
+                        labels: None,
                         state_changed: false,
                         account: account.clone(),
                         content: content.clone(),
@@ -565,6 +683,7 @@ impl Descriptions {
                     cache.release(mutation.seq, &error.to_string())?;
                     if matches!(mutation.intent, IssueIntent::AddComment { .. }) {
                         changed(crate::issue::IssueChange {
+                            labels: None,
                             state_changed: false,
                             account: account.clone(),
                             content: mutation.intent.content_id().clone(),
@@ -587,6 +706,7 @@ impl Descriptions {
 
             drop(cache);
             changed(crate::issue::IssueChange {
+                labels: None,
                 state_changed: false,
                 account: account.clone(),
                 content: mutation.intent.content_id().clone(),
@@ -598,7 +718,7 @@ impl Descriptions {
     }
 }
 
-fn access_denied(error: &Error) -> bool {
+pub(crate) fn access_denied(error: &Error) -> bool {
     match error {
         Error::Unauthorized | Error::Http(403 | 404) => true,
         Error::GitHub(errors) => errors

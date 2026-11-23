@@ -25,12 +25,26 @@ use crate::issue::publication::{Publication, PublicationOutcome};
 
 #[path = "sync/deletion.rs"]
 pub(crate) mod deletion;
+#[path = "sync/issue_labels.rs"]
+pub(crate) mod issue_labels;
 #[path = "sync/issue_state.rs"]
 pub(crate) mod issue_state;
 use crate::issue::state::{IssueStateTarget, ObservedIssueState};
 
 /// The GitHub calls the engine makes. Tests swap in a fake.
 pub trait Remote: Send + Sync + 'static {
+    fn issue_labels(
+        &self,
+        _account: &UserId,
+        _content: &ContentId,
+    ) -> impl Future<Output = Result<Option<(bool, Vec<crate::domain::Label>)>>> + Send {
+        async {
+            Err(Error::IssueLabels(
+                "Issue labels are unavailable on this remote.".into(),
+            ))
+        }
+    }
+
     fn mapped_project_status(
         &self,
         _project: &ProjectId,
@@ -159,6 +173,14 @@ pub trait Remote: Send + Sync + 'static {
 }
 
 impl Remote for GithubClient {
+    fn issue_labels(
+        &self,
+        account: &UserId,
+        content: &ContentId,
+    ) -> impl Future<Output = Result<Option<(bool, Vec<crate::domain::Label>)>>> + Send {
+        ops::issue_labels(self, account, content, false)
+    }
+
     fn mapped_project_status(
         &self,
         project: &ProjectId,
