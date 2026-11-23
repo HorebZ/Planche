@@ -20,9 +20,19 @@ use crate::error::{Error, GraphqlError, Result};
 use crate::github::GithubClient;
 use crate::github::ops::{self, ItemsPage};
 use crate::intent::{Intent, Operation, Placement, to_operations};
+use crate::issue::publication::{Publication, PublicationOutcome};
 
 /// The GitHub calls the engine makes. Tests swap in a fake.
 pub trait Remote: Send + Sync + 'static {
+    fn publish_issue(
+        &self,
+        _account: &UserId,
+        action: &Publication,
+        _project: Option<&ProjectMeta>,
+    ) -> impl Future<Output = PublicationOutcome> + Send {
+        async { action.interrupted() }
+    }
+
     fn find_comment(
         &self,
         _account: &UserId,
@@ -65,6 +75,15 @@ pub trait Remote: Send + Sync + 'static {
 }
 
 impl Remote for GithubClient {
+    fn publish_issue(
+        &self,
+        account: &UserId,
+        action: &Publication,
+        project: Option<&ProjectMeta>,
+    ) -> impl Future<Output = PublicationOutcome> + Send {
+        ops::publish_issue(self, account, action, project)
+    }
+
     fn find_comment(
         &self,
         account: &UserId,

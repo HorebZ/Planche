@@ -35,7 +35,11 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0010_repository_issues.sql"),
     include_str!("../migrations/0011_project_accounts.sql"),
     include_str!("../migrations/0012_draft_body.sql"),
+    include_str!("../migrations/0013_issue_publication.sql"),
 ];
+
+#[path = "cache/publication.rs"]
+mod publication;
 
 /// An acked row stays replayed until the snapshot reflects it, or for this many syncs.
 /// Phase 2 saw 0 stale reads in 20 reads right after a move, so 2 is a safety margin.
@@ -799,6 +803,18 @@ impl Cache {
         let account = self.mutation_account()?;
         let account = account.as_ref().map(UserId::as_str);
         let tx = self.write()?;
+        let converting = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pending_mutation WHERE account_id = ?1
+             AND status IN ('pending', 'in_flight') AND json_extract(intent, '$.action.type') = 'convert'
+             AND json_extract(intent, '$.action.project_id') = ?2 AND json_extract(intent, '$.action.item_id') = ?3)",
+            params![account, project_id.as_str(), item_id.as_str()],
+            |row| row.get::<_, bool>(0),
+        )?;
+        if converting {
+            return Err(Error::InvalidDraft(
+                "Wait for the draft conversion to finish.".into(),
+            ));
+        }
         let mut intent = intent.clone();
 
         if matches!(intent, Intent::UpdateDraft { .. }) {
@@ -918,7 +934,7 @@ impl Cache {
     }
 
     pub fn issue_intents(&self, account: &UserId) -> Result<Vec<IssueIntent>> {
-        let mut statement = self.conn.prepare_cached("SELECT intent FROM pending_mutation WHERE account_id = ?1 AND project_id IS NULL ORDER BY seq")?;
+        let mut statement = self.conn.prepare_cached("SELECT intent FROM pending_mutation WHERE account_id = ?1 AND project_id IS NULL AND json_extract(intent, '$.type') != 'publish' ORDER BY seq")?;
 
         statement
             .query_map([account.as_str()], |row| row.get::<_, String>(0))?
@@ -949,6 +965,8 @@ impl Cache {
     }
 
     pub fn reset_issue_in_flight(&self, account: &UserId) -> Result<usize> {
+        self.reset_publications(account)?;
+
         Ok(self.conn.execute(
             "UPDATE pending_mutation SET status = 'pending'
              WHERE status = 'in_flight' AND project_id IS NULL AND account_id = ?1",

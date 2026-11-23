@@ -13,6 +13,7 @@ import { IssueDetail } from "@/components/ui/issue-detail";
 import { notify } from "@/components/ui/toast";
 import { type Board, commands, type ViewId } from "@/ipc/bindings.types";
 import { errorMessage, projectQuery } from "@/ipc/queries";
+import { IssuePublication } from "./IssuePublication";
 
 type Props = Pick<
   ComponentProps<typeof IssueDetail>,
@@ -120,6 +121,21 @@ function ProjectDetail({ board, account, offline, viewId = null, contextNotice, 
           : undefined
       }
     >
+      {account && board && card && (
+        <IssuePublication
+          account={account}
+          context={`convert:${card.item_id}`}
+          conversion={{ projectId: board.project.id, itemId: card.item_id }}
+          showTrigger={
+            canEditDraft &&
+            !draft &&
+            !saving &&
+            !offline &&
+            card.kind === "draft" &&
+            !card.edit_error
+          }
+        />
+      )}
       {card?.kind === "draft" ? (
         draft ? (
           <IssueDescriptionEditor

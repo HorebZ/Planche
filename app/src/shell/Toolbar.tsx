@@ -1,6 +1,6 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ArrowUpRight, Columns3, Search } from "lucide-react";
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { statusTone } from "@/board/statusTone";
 import { BoardFilter, type BoardFilters } from "@/components/ui/board-filter";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,7 @@ type ToolbarProps = {
   onFilterClose: (event: Event) => void;
   dragging: boolean;
   visibleCount: number;
+  newIssue?: ReactNode;
 };
 
 export function Toolbar({
@@ -47,6 +48,7 @@ export function Toolbar({
   onFilterClose,
   dragging,
   visibleCount,
+  newIssue,
 }: ToolbarProps) {
   const boardViews = project?.views.filter((v) => v.layout === "Board") ?? [];
   const currentView = project?.views.find((v) => v.number === board?.view?.number);
@@ -153,6 +155,7 @@ export function Toolbar({
           onChange={onPropertyChange}
           disabled={!board}
         />
+        {newIssue}
         <Button
           variant="ghost"
           size="icon"

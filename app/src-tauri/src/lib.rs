@@ -56,6 +56,7 @@ fn builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::refresh_project,
             commands::dispatch_intent,
             commands::dispatch_issue_intent,
+            commands::issue_publication,
             commands::list_assignable_users,
             commands::sync_status,
             commands::get_sync_prefs,

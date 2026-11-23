@@ -16,6 +16,8 @@ import type {
   IssueIntent,
   ProjectList,
   ProjectMeta,
+  PublicationChange,
+  PublicationReceipt,
   RepositoryIssueFilter,
   RepositoryIssueShortcut,
   RepositoryIssues,
@@ -175,6 +177,7 @@ export function installMockBackend(scenario: Scenario) {
   const changed = (project = PROJECT) => emit("board-changed", { project_id: project });
   let dispatchSeq = 0;
   const comments = new Map<string, CommentSubmission[]>();
+  const publications = new Map<string, PublicationReceipt>();
   const commentSequences = new Map<string, number>();
   const activities = new Map<string, IssueActivity>();
   let failNextComment = false;
@@ -558,6 +561,68 @@ export function installMockBackend(scenario: Scenario) {
           },
     cached_issue_comments: (args) =>
       structuredClone(comments.get(`${args.account}:${args.content}`) ?? []),
+    issue_publication: (args) => {
+      const key = `${args.account}:${args.key}`;
+      const existing = publications.get(key);
+      const change = args.change as PublicationChange | null;
+
+      if (change?.type === "clear") {
+        publications.delete(key);
+      } else if (
+        change?.type === "submit" &&
+        (!existing || existing.outcome?.status === "refused")
+      ) {
+        const action = change.action;
+        const issue = { id: "I_published", url: "https://github.com/HorebZ/Planche/issues/900" };
+        publications.set(key, { action, outcome: null });
+
+        setTimeout(() => {
+          if (action.type === "create" && action.repository === "example/required-form") {
+            publications.set(key, {
+              action,
+              outcome: {
+                status: "refused",
+                message: "This repository requires an issue form.",
+                github_url: "https://github.com/example/required-form/issues/new/choose",
+              },
+            });
+            return;
+          }
+          if (action.type === "convert") {
+            const source = boards.get(action.project_id) ?? board;
+            const column = source?.columns.find((column) =>
+              column.cards.some((card) => card.item_id === action.item_id),
+            );
+            const index = column?.cards.findIndex((card) => card.item_id === action.item_id) ?? -1;
+            const draft = column?.cards[index];
+            if (column && draft?.kind === "draft") {
+              column.cards[index] = {
+                ...draft,
+                ...issue,
+                kind: "issue",
+                repo: "HorebZ/Planche",
+                number: 900,
+                state: "open",
+                labels: [],
+              };
+              void changed(action.project_id);
+            }
+          }
+          publications.set(key, { action, outcome: { status: "published", issue, added: false } });
+        }, 100);
+      } else if (change?.type === "add" && existing?.outcome && "issue" in existing.outcome) {
+        const { issue } = existing.outcome;
+        publications.set(key, {
+          action: { type: "add_to_project", project_id: change.project_id, issue },
+          outcome:
+            existing.outcome.status === "add_failed"
+              ? { status: "published", issue, added: true }
+              : { status: "add_failed", issue, message: "Could not add the issue to the Project." },
+        });
+      }
+
+      return structuredClone(publications.get(key) ?? null);
+    },
     dispatch_issue_intent: (args) => {
       const intent = args.intent as IssueIntent;
       if (intent.type === "update_body") {

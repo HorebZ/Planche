@@ -29,6 +29,10 @@ pub use repository_issues::{repository_issue_options, repository_issues};
 mod repositories;
 pub use repositories::{repository_by_id, repository_by_reference, repository_catalog};
 
+#[path = "issue_publication.rs"]
+mod issue_publication;
+pub use issue_publication::publish_issue;
+
 pub async fn issue_activity(
     client: &GithubClient,
     account: &UserId,
@@ -654,6 +658,9 @@ pub async fn items_page(
 /// Sends one mutation. `AddDraftIssue` answers with the new item's ID.
 pub async fn execute(client: &GithubClient, operation: &Operation) -> Result<Option<ItemId>> {
     let (name, variables) = match operation {
+        Operation::PublishIssue { .. } => {
+            return Err(Error::Decode("issue publication requires a receipt".into()));
+        }
         Operation::UpdateIssueBody { content_id, body } => {
             ("UpdateIssueBody", json!({ "id": content_id, "body": body }))
         }

@@ -189,6 +189,7 @@ export function createQueryClient() {
       "repository-issues",
       "repository-options",
       "repository-shortcuts",
+      "issue-publication",
     ]) {
       void client.cancelQueries({ queryKey: [family] }, { revert: false, silent: true });
       client.removeQueries({ queryKey: [family] });

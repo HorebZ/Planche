@@ -17,6 +17,7 @@ use planche_core::domain::{
 use planche_core::error::Error;
 use planche_core::github::{GithubClient, ops};
 use planche_core::intent::Intent;
+use planche_core::issue::publication::{Publication, PublicationChange, PublicationReceipt};
 use planche_core::issue::{self, CommentSubmission, IssueChange, IssueIntent, IssueSender};
 use planche_core::repositories::Repositories;
 use planche_core::sync::{
@@ -877,6 +878,76 @@ pub fn dispatch_issue_intent(
     }
 
     Ok(outcome)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn issue_publication(
+    core: State<'_, Core>,
+    account: UserId,
+    key: String,
+    change: Option<PublicationChange>,
+) -> Result<Option<PublicationReceipt>> {
+    let _account = core.account_gate.lock().await;
+    let installing = core.installing.lock().expect("installation gate");
+    if core.token.lock().expect("token lock").is_none() {
+        return Err(Error::NotSignedIn.into());
+    }
+
+    let mut cache = core.cache();
+    if cache.get("account_id")?.as_deref() != Some(account.as_str()) {
+        return Err(Error::NotSignedIn.into());
+    }
+    if key.is_empty()
+        || key.len() > 256
+        || !key.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'-' | b'_' | b'=' | b'+' | b'/')
+        })
+    {
+        return Err(Error::InvalidDraft("Invalid publication key.".into()).into());
+    }
+    let id = ContentId(format!("issue-publication:{key}"));
+
+    let wake = matches!(
+        &change,
+        Some(PublicationChange::Submit { .. } | PublicationChange::Add { .. })
+    );
+    if let Some(change) = change {
+        if *installing {
+            return Err(AppError {
+                kind: ErrorKind::Invalid,
+                message: "Planche is installing an update".into(),
+            });
+        }
+        match change {
+            PublicationChange::Submit { action } => {
+                if let Publication::Convert { item_id, .. } = &action
+                    && key != format!("convert:{item_id}")
+                {
+                    return Err(Error::InvalidDraft("Invalid draft conversion key.".into()).into());
+                }
+                cache.enqueue_publication(&account, &id, &action)?;
+            }
+            PublicationChange::Add { project_id } => {
+                cache.add_publication(&account, &id, &project_id)?;
+            }
+            PublicationChange::Clear => cache.clear_publication(&account, &id)?,
+        }
+    }
+
+    let receipt = cache.publication(&account, &id)?;
+    drop(cache);
+
+    if wake
+        && receipt
+            .as_ref()
+            .is_some_and(|receipt| receipt.outcome.is_none())
+        && let Some(sender) = core.issue_sender.lock().expect("issue sender").as_ref()
+    {
+        sender.wake();
+    }
+
+    Ok(receipt)
 }
 
 /// Who can be assigned in `repo`, an `owner/name`.

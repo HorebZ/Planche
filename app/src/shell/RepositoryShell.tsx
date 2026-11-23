@@ -41,6 +41,7 @@ import {
 } from "@/stores/repository-views";
 import { useUi } from "@/stores/ui";
 import { IssuePanel, LinkedIssuePanel } from "./IssuePanel";
+import { IssuePublication } from "./IssuePublication";
 import { AppSidebar } from "./Sidebar";
 
 type RepositoryIssue = Extract<ItemContent, { kind: "issue" }>;
@@ -336,6 +337,17 @@ export function RepositoryShell({ account, id }: { account: string; id: string }
                       {data.issues.length} issues
                     </span>
                   )}
+                  {saved &&
+                    !unavailable &&
+                    saved.repository.has_issues &&
+                    !saved.repository.archived && (
+                      <IssuePublication
+                        key={key}
+                        account={account}
+                        context={`repository:${id}`}
+                        repository={saved.repository.full_name}
+                      />
+                    )}
                   <Button
                     variant="ghost"
                     size="icon"

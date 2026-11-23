@@ -54,6 +54,7 @@ import { useSettledError } from "@/lib/useSettledError";
 import { type ProjectLayout, usePreferences } from "@/stores/preferences";
 import { useUi } from "@/stores/ui";
 import { LinkedIssuePanel } from "./IssuePanel";
+import { IssuePublication } from "./IssuePublication";
 import { ProjectIssueDetail } from "./ProjectIssueDetail";
 import { AppSidebar, signOut } from "./Sidebar";
 import { SyncErrorToast } from "./SyncErrorToast";
@@ -679,6 +680,16 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
                 }}
                 dragging={dragging}
                 visibleCount={visibleCount}
+                newIssue={
+                  auth.data?.id && data && !dragging ? (
+                    <IssuePublication
+                      key={`${auth.data.id}:${projectId}`}
+                      account={auth.data.id}
+                      context={`project:${projectId}`}
+                      project={project.data?.can_update ? projectId : undefined}
+                    />
+                  ) : null
+                }
                 hiddenProperties={viewPreferences?.hiddenProperties}
                 onPropertyChange={(property, visible) =>
                   usePreferences.getState().setPropertyVisible(context, property, visible)

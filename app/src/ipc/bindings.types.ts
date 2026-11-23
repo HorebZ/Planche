@@ -130,6 +130,10 @@ export const commands = {
 	/**  Accepted confirms the local enqueue commit, not synchronization with GitHub. */
 	dispatchIntent: (account: UserId, intent: Intent) => __TAURI_INVOKE<DispatchOutcome>("dispatch_intent", { account, intent }),
 	dispatchIssueIntent: (account: UserId, intent: IssueIntent) => __TAURI_INVOKE<DispatchOutcome>("dispatch_issue_intent", { account, intent }),
+	issuePublication: (account: UserId, key: string, change: { type: "submit"; action: Publication } | { type: "add"; project_id: ProjectId } | { type: "clear" } | null) => __TAURI_INVOKE<{
+	action: Publication,
+	outcome: PublicationOutcome | null,
+} | null>("issue_publication", { account, key, change }),
 	/**  Who can be assigned in `repo`, an `owner/name`. */
 	listAssignableUsers: (repo: string) => __TAURI_INVOKE<User[]>("list_assignable_users", { repo }),
 	syncStatus: () => __TAURI_INVOKE<SyncStatus>("sync_status"),
@@ -351,7 +355,7 @@ export type IssueDescription = {
 	error: string | null,
 };
 
-export type IssueIntent = { type: "update_body"; content_id: ContentId; body: string } | { type: "add_comment"; content_id: ContentId; request_id: string; body: string } | { type: "set_assignees"; content_id: ContentId; add: User[]; remove: User[] };
+export type IssueIntent = { type: "update_body"; content_id: ContentId; body: string } | { type: "add_comment"; content_id: ContentId; request_id: string; body: string } | { type: "set_assignees"; content_id: ContentId; add: User[]; remove: User[] } | { type: "publish"; content_id: ContentId; action: Publication };
 
 export type IssueLoad = { status: "ready"; issue: Issue } | { status: "offline"; issue: Issue | null } | 
 /**  GitHub does not distinguish a deleted issue from one the token cannot see. */
@@ -436,6 +440,22 @@ export type ProjectSummary = {
 	number: number,
 	title: string,
 	closed: boolean,
+	url: string,
+};
+
+export type Publication = { type: "create"; repository: string; title: string; body: string } | { type: "convert"; repository: string; project_id: ProjectId; item_id: ItemId } | { type: "add_to_project"; project_id: ProjectId; issue: PublishedIssue };
+
+export type PublicationChange = { type: "submit"; action: Publication } | { type: "add"; project_id: ProjectId } | { type: "clear" };
+
+export type PublicationOutcome = { status: "published"; issue: PublishedIssue; added: boolean } | { status: "refused"; message: string; github_url: string | null } | { status: "uncertain"; message: string } | { status: "add_failed"; issue: PublishedIssue; message: string };
+
+export type PublicationReceipt = {
+	action: Publication,
+	outcome: PublicationOutcome | null,
+};
+
+export type PublishedIssue = {
+	id: ContentId,
 	url: string,
 };
 

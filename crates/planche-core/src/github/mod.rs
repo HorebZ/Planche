@@ -135,31 +135,33 @@ impl GithubClient {
     }
 
     fn operation_token(&self, operation: &str) -> Result<&str> {
-        let content = matches!(
+        let requires_issue_write = matches!(
             operation,
-            "Issue"
-                | "IssueReference"
-                | "IssueDescription"
-                | "IssueActivity"
-                | "IssueComments"
-                | "RepositoryIssues"
-                | "RepositoryIssueOptions"
+            "AddAssignees"
+                | "RemoveAssignees"
                 | "AddComment"
                 | "UpdateIssueBody"
-                | "AssignableUsers"
-                | "AddAssignees"
-                | "RemoveAssignees"
+                | "RepositoryIssuePublication"
+                | "DraftIssuePublication"
+                | "CreateIssue"
+                | "ConvertDraftIssue"
         );
-        if content
-            && !self.can_write_issues()
-            && matches!(
-                operation,
-                "AddAssignees" | "RemoveAssignees" | "AddComment" | "UpdateIssueBody"
-            )
-        {
+        if requires_issue_write && !self.can_write_issues() {
             return Err(Error::OAuth("This connection can only read public issues. Connect the GitHub App or use a PAT to update issues.".into()));
         }
 
+        let content = requires_issue_write
+            || matches!(
+                operation,
+                "Issue"
+                    | "IssueReference"
+                    | "IssueDescription"
+                    | "IssueActivity"
+                    | "IssueComments"
+                    | "RepositoryIssues"
+                    | "RepositoryIssueOptions"
+                    | "AssignableUsers"
+            );
         Ok(if content {
             self.app_token.as_deref().unwrap_or(&self.token)
         } else {

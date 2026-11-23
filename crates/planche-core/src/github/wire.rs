@@ -579,3 +579,92 @@ pub(super) struct RepositoryMilestone {
     pub number: u32,
     pub title: String,
 }
+
+#[derive(Deserialize)]
+pub(super) struct IssuePublicationRepositoryData {
+    pub viewer: DescriptionViewer,
+    pub repository: Option<IssuePublicationRepository>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct IssuePublicationRepository {
+    pub id: String,
+    pub name_with_owner: String,
+    pub has_issues_enabled: bool,
+    pub is_archived: bool,
+    pub is_disabled: bool,
+    pub is_blank_issues_enabled: bool,
+}
+
+#[derive(Deserialize)]
+pub(super) struct DraftIssuePublicationData {
+    pub node: Option<DraftIssuePublication>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct DraftIssuePublication {
+    pub id: String,
+    pub is_archived: bool,
+    pub project: PublicationProject,
+    pub content: Option<PublicationContent>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct PublicationProject {
+    pub id: String,
+    pub viewer_can_update: bool,
+}
+
+#[derive(Deserialize)]
+pub(super) struct PublicationContent {
+    pub __typename: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct CreatedIssueData {
+    pub create_issue: CreatedIssuePayload,
+}
+
+#[derive(Deserialize)]
+pub(super) struct CreatedIssuePayload {
+    pub issue: PublishedIssue,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct ConvertedIssueData {
+    pub convert_project_v2_draft_issue_item_to_issue: ConvertedIssuePayload,
+}
+
+#[derive(Deserialize)]
+pub(super) struct ConvertedIssuePayload {
+    pub item: ConvertedIssueItem,
+}
+
+#[derive(Deserialize)]
+pub(super) struct ConvertedIssueItem {
+    pub id: String,
+    pub content: PublishedIssue,
+}
+
+#[derive(Deserialize)]
+pub(super) struct PublishedIssue {
+    pub id: String,
+    pub number: u32,
+    pub url: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct AddedIssueData {
+    pub add_project_v2_item_by_id: AddedIssuePayload,
+}
+
+#[derive(Deserialize)]
+pub(super) struct AddedIssuePayload {
+    pub item: DescriptionViewer,
+}

@@ -261,6 +261,7 @@ impl Descriptions {
             IssueIntent::SetAssignees { .. } => permissions.assign,
             IssueIntent::AddComment { .. } => permissions.comment,
             IssueIntent::UpdateBody { .. } => permissions.update,
+            IssueIntent::Publish { .. } => false,
         }) {
             return Err(Error::Http(403));
         }
@@ -315,7 +316,7 @@ impl Descriptions {
             .cloned()
             .ok_or(Error::NotSignedIn)?;
 
-        loop {
+        'queue: loop {
             let mutation = {
                 let current = self.account.lock().expect("description session");
 
@@ -338,6 +339,29 @@ impl Descriptions {
                     if !current.as_ref().is_some_and(|id| Arc::ptr_eq(id, &session)) {
                         return Err(Error::NotSignedIn);
                     }
+                }
+
+                if let Operation::PublishIssue { action } = &operation {
+                    let project = self.in_session(cache, &session, |cache| {
+                        action
+                            .project()
+                            .map(|id| cache.meta(id))
+                            .transpose()
+                            .map(Option::flatten)
+                    })?;
+                    let outcome = remote
+                        .publish_issue(account, action, project.as_ref())
+                        .await;
+
+                    self.in_session(cache, &session, |cache| {
+                        cache.finish_publication(mutation.seq, &outcome)
+                    })?;
+                    changed(crate::issue::IssueChange {
+                        account: account.clone(),
+                        content: mutation.intent.content_id().clone(),
+                        error: None,
+                    });
+                    continue 'queue;
                 }
 
                 let result = if let Operation::AddComment {

@@ -1,0 +1,43 @@
+query RepositoryIssuePublication($owner: String!, $name: String!) {
+  viewer { id }
+  repository(owner: $owner, name: $name) {
+    id
+    nameWithOwner
+    hasIssuesEnabled
+    isArchived
+    isDisabled
+    isBlankIssuesEnabled
+  }
+}
+
+query DraftIssuePublication($itemId: ID!) {
+  node(id: $itemId) {
+    ... on ProjectV2Item {
+      id
+      isArchived
+      project { id viewerCanUpdate }
+      content { __typename }
+    }
+  }
+}
+
+mutation CreateIssue($repositoryId: ID!, $title: String!, $body: String!) {
+  createIssue(input: { repositoryId: $repositoryId, title: $title, body: $body }) {
+    issue { id number url }
+  }
+}
+
+mutation ConvertDraftIssue($itemId: ID!, $repositoryId: ID!) {
+  convertProjectV2DraftIssueItemToIssue(input: { itemId: $itemId, repositoryId: $repositoryId }) {
+    item {
+      id
+      content { ... on Issue { id number url } }
+    }
+  }
+}
+
+mutation AddIssueToProject($projectId: ID!, $issueId: ID!) {
+  addProjectV2ItemById(input: { projectId: $projectId, contentId: $issueId }) {
+    item { id }
+  }
+}
