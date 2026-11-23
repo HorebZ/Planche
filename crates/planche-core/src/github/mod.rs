@@ -149,6 +149,9 @@ impl GithubClient {
                 | "AddSubIssue"
                 | "RemoveSubIssue"
                 | "ReorderSubIssue"
+                | "IssueDeletionTarget"
+                | "DeleteIssue"
+                | "VerifyIssueDeletion"
         );
         if requires_issue_write && !self.can_write_issues() {
             return Err(Error::OAuth("This connection can only read public issues. Connect the GitHub App or use a PAT to update issues.".into()));
@@ -188,12 +191,23 @@ impl GithubClient {
         operation: &str,
         variables: Value,
     ) -> Result<Reply<T>> {
+        self.query_with_missing(document, operation, variables, &[])
+            .await
+    }
+
+    async fn query_with_missing<T: DeserializeOwned>(
+        &self,
+        document: &str,
+        operation: &str,
+        variables: Value,
+        missing: &[&[&str]],
+    ) -> Result<Reply<T>> {
         let request = self.http.post(GRAPHQL_ENDPOINT).json(
             &json!({ "query": document, "operationName": operation, "variables": variables }),
         );
         let token = self.operation_token(operation)?;
         let (headers, body) = self.send(request, token).await?;
-        let (data, rate_limit) = decode::<T>(&body)?;
+        let (data, rate_limit) = decode_with_missing::<T>(&body, missing)?;
 
         self.record(
             rate_limit,
@@ -271,7 +285,14 @@ mod tests;
 #[derive(Deserialize)]
 struct Envelope {
     data: Option<Value>,
-    errors: Option<Vec<GraphqlError>>,
+    errors: Option<Vec<ResponseError>>,
+}
+
+#[derive(Deserialize)]
+struct ResponseError {
+    #[serde(flatten)]
+    error: GraphqlError,
+    path: Option<Vec<Value>>,
 }
 
 #[derive(Deserialize)]
@@ -282,11 +303,34 @@ pub(crate) struct RateLimit {
 
 /// Splits a GraphQL response body into its typed `data` and its `rateLimit` block.
 pub(crate) fn decode<T: DeserializeOwned>(body: &str) -> Result<(T, Option<RateLimit>)> {
+    decode_with_missing(body, &[])
+}
+
+fn decode_with_missing<T: DeserializeOwned>(
+    body: &str,
+    missing: &[&[&str]],
+) -> Result<(T, Option<RateLimit>)> {
     let envelope: Envelope =
         serde_json::from_str(body).map_err(|e| Error::Decode(e.to_string()))?;
 
     if let Some(errors) = envelope.errors.filter(|e| !e.is_empty()) {
-        return Err(Error::GitHub(errors));
+        let accepted = errors.iter().all(|entry| {
+            entry.error.kind.as_deref() == Some("NOT_FOUND")
+                && entry.path.as_ref().is_some_and(|path| {
+                    missing.iter().any(|allowed| {
+                        path.len() == allowed.len()
+                            && path
+                                .iter()
+                                .zip(*allowed)
+                                .all(|(step, expected)| step.as_str() == Some(expected))
+                    })
+                })
+        });
+        if !accepted {
+            return Err(Error::GitHub(
+                errors.into_iter().map(|entry| entry.error).collect(),
+            ));
+        }
     }
 
     let data = envelope

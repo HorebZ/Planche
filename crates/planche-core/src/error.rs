@@ -7,6 +7,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("{0}")]
+    IssueDeletion(String),
+    #[error("{0}")]
     ProjectItem(String),
     #[error("The card was linked, but setting its Project status failed: {0}")]
     ProjectItemStatus(Box<Error>),

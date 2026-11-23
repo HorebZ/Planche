@@ -11,6 +11,7 @@ import { notify } from "@/components/ui/toast";
 import type { ItemContent } from "@/ipc/bindings.types";
 import { cachedIssueQuery, errorMessage, issueQuery } from "@/ipc/queries";
 import { useUi } from "@/stores/ui";
+import { IssueDeletionAction } from "./IssueDeletion";
 import { IssueSubIssues } from "./SubIssues";
 
 type RepositoryIssue = Extract<ItemContent, { kind: "issue" }>;
@@ -99,6 +100,12 @@ export function IssuePanel({
             sourceUrl={issue.url}
             offline={offline}
             onOpenLink={openIssueLink}
+          />
+          <IssueDeletionAction
+            key={`delete:${account}:${content}`}
+            account={account}
+            content={content}
+            offline={offline}
           />
         </>
       )}

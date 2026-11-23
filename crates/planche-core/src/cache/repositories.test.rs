@@ -21,7 +21,11 @@ fn repository_migration_preserves_existing_account_data_and_issue_actions() {
         add: vec![],
         remove: vec![],
     };
-    let seq = cache.enqueue_issue(&account, &intent).unwrap();
+    cache.conn.execute(
+        "INSERT INTO pending_mutation (account_id, content_id, intent, created_at) VALUES (?1, ?2, ?3, 'saved')",
+        params![account.as_str(), intent.content_id().as_str(), serde_json::to_string(&intent).unwrap()],
+    ).unwrap();
+    let seq = cache.conn.last_insert_rowid();
 
     migrate(&mut cache.conn).unwrap();
     migrate(&mut cache.conn).unwrap();

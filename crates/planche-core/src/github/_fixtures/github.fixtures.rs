@@ -77,6 +77,7 @@ impl FakeGithub {
         let index = |items: &[Item], id: &ItemId| items.iter().position(|i| &i.id == id).unwrap();
 
         match operation {
+            Operation::DeleteIssue { .. } => panic!("use the issue deletion remote"),
             Operation::AddExistingItem {
                 project_id,
                 content_id,

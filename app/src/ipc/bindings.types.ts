@@ -138,6 +138,7 @@ export const commands = {
 	findProjectItems: (account: UserId, repository: string | null, query: string) => __TAURI_INVOKE<ProjectItemChoice[]>("find_project_items", { account, repository, query }),
 	resolveSubIssueCandidate: (account: UserId, url: string) => __TAURI_INVOKE<SubIssueCandidate>("resolve_sub_issue_candidate", { account, url }),
 	subIssueChangePending: (account: UserId, content: ContentId) => __TAURI_INVOKE<boolean>("sub_issue_change_pending", { account, content }),
+	issueDeletionPending: (account: UserId, content: ContentId) => __TAURI_INVOKE<boolean>("issue_deletion_pending", { account, content }),
 	/**  Who can be assigned in `repo`, an `owner/name`. */
 	listAssignableUsers: (repo: string) => __TAURI_INVOKE<User[]>("list_assignable_users", { repo }),
 	syncStatus: () => __TAURI_INVOKE<SyncStatus>("sync_status"),
@@ -349,9 +350,21 @@ export type IssueChange = {
 	content: ContentId,
 	error: string | null,
 	sub_issues_changed: boolean,
+	deleted: ItemId[] | null,
 };
 
 export type IssueChanged = IssueChange;
+
+export type IssueDeletionConfirmation = {
+	repository: string,
+	number: number,
+	title: string,
+};
+
+export type IssueDeletionProbe = {
+	repository_id: string,
+	repository_permission: string | null,
+};
 
 export type IssueDescription = {
 	body: string,
@@ -360,7 +373,7 @@ export type IssueDescription = {
 	error: string | null,
 };
 
-export type IssueIntent = { type: "update_body"; content_id: ContentId; body: string } | { type: "add_comment"; content_id: ContentId; request_id: string; body: string } | { type: "set_assignees"; content_id: ContentId; add: User[]; remove: User[] } | { type: "publish"; content_id: ContentId; action: Publication } | { type: "change_sub_issue"; content_id: ContentId; change: SubIssueChange };
+export type IssueIntent = { type: "update_body"; content_id: ContentId; body: string } | { type: "add_comment"; content_id: ContentId; request_id: string; body: string } | { type: "set_assignees"; content_id: ContentId; add: User[]; remove: User[] } | { type: "publish"; content_id: ContentId; action: Publication } | { type: "change_sub_issue"; content_id: ContentId; change: SubIssueChange } | { type: "delete_issue"; content_id: ContentId; confirmation: IssueDeletionConfirmation; probe?: IssueDeletionProbe | null };
 
 export type IssueLoad = { status: "ready"; issue: Issue } | { status: "offline"; issue: Issue | null } | 
 /**  GitHub does not distinguish a deleted issue from one the token cannot see. */

@@ -41,6 +41,10 @@ pub use sub_issues::{sub_issue_candidate, sub_issues};
 mod project_items;
 pub use project_items::find_project_items;
 
+#[path = "issue_deletion.rs"]
+mod issue_deletion;
+pub use issue_deletion::{delete_issue, issue_deletion_target, verify_issue_deletion};
+
 pub async fn issue_activity(
     client: &GithubClient,
     account: &UserId,
@@ -671,6 +675,9 @@ pub async fn items_page(
 /// Sends one mutation. `AddDraftIssue` answers with the new item's ID.
 pub async fn execute(client: &GithubClient, operation: &Operation) -> Result<Option<ItemId>> {
     let (name, variables) = match operation {
+        Operation::DeleteIssue { .. } => {
+            return Err(Error::Decode("issue deletion requires verification".into()));
+        }
         Operation::AddExistingItem {
             project_id,
             content_id,

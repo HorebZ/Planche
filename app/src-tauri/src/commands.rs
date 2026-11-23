@@ -875,6 +875,7 @@ pub fn dispatch_issue_intent(
             content: intent.content_id().clone(),
             error: None,
             sub_issues_changed: false,
+            deleted: None,
         })
         .emit(&app);
     }
@@ -946,6 +947,21 @@ pub async fn sub_issue_change_pending(
         .descriptions
         .read_for_account(&account, async {
             core.cache().sub_issue_change_pending(&account, &content)
+        })
+        .await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn issue_deletion_pending(
+    core: State<'_, Core>,
+    account: UserId,
+    content: ContentId,
+) -> Result<bool> {
+    Ok(core
+        .descriptions
+        .read_for_account(&account, async {
+            core.cache().issue_deletion_pending(&account, &content)
         })
         .await?)
 }

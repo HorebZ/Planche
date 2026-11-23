@@ -130,6 +130,9 @@ export function installMockBackend(scenario: Scenario) {
     );
   }
   const repositorySource = scenario === "showcase" ? repositoryShowcase() : repositoryIssueSource();
+  const mayDelete = scenario === "issue-deletion" || scenario === "issue-deletion-refused";
+  const deletedIssues = new Set<string>();
+  const pendingDeletions = new Set<string>();
   const repositoryOptions = repositoryIssueOptions(
     scenario === "showcase"
       ? {
@@ -149,8 +152,21 @@ export function installMockBackend(scenario: Scenario) {
     `planche:mock:repository-shortcuts:${args.account}:${args.id}`;
   const savedShortcuts = (args: Record<string, unknown>): RepositoryIssueShortcut[] =>
     JSON.parse(sessionStorage.getItem(shortcutKey(args)) ?? "[]");
-  const savedIssues = (args: Record<string, unknown>): RepositoryIssues | null =>
-    JSON.parse(sessionStorage.getItem(issueCacheKey(args)) ?? "null");
+  const savedIssues = (args: Record<string, unknown>): RepositoryIssues | null => {
+    const data: RepositoryIssues | null = JSON.parse(
+      sessionStorage.getItem(issueCacheKey(args)) ?? "null",
+    );
+    if (data && deletedIssues.size) {
+      data.issues = data.issues.filter(
+        (issue) => !(issue.kind === "issue" && deletedIssues.has(issue.id)),
+      );
+      data.columns = data.columns?.map((column) => ({
+        ...column,
+        items: column.items.filter((id) => !deletedIssues.has(id)),
+      }));
+    }
+    return data;
+  };
   let prefs: SyncPrefs = { interval: "five_minutes", on_wake: true };
   let auth = structuredClone(onboarding(scenario) ? signedOut : signedIn);
   const savedAccounts = new Map<string, AuthStatus>();
@@ -166,6 +182,18 @@ export function installMockBackend(scenario: Scenario) {
     });
   }
   let board = boardFor(scenario);
+  if (mayDelete && board) {
+    const shared = repositorySource.find(({ issue }) => issue.id === "I_repo_122")?.issue;
+    if (shared) {
+      board.columns[1].cards.unshift({
+        ...shared,
+        item_id: "PVTI_shared_deletion",
+        position: 0,
+        pending: false,
+        updated_by_sync: false,
+      });
+    }
+  }
   const boards = new Map<string, Board>();
   let boardError = scenario === "board-error";
   let status = statusFor(scenario);
@@ -214,8 +242,8 @@ export function installMockBackend(scenario: Scenario) {
   const commentSequences = new Map<string, number>();
   const activities = new Map<string, IssueActivity>();
   let failNextComment = false;
-  const issueFor = (content: string) =>
-    issueRecord({
+  const issueFor = (content: string) => {
+    const record = issueRecord({
       content:
         board?.columns
           .flatMap((column) => column.cards)
@@ -223,6 +251,11 @@ export function installMockBackend(scenario: Scenario) {
         repositorySource.find(({ issue }) => issue.id === content)?.issue ??
         issueRecord().content,
     });
+    if (mayDelete && record.permissions) {
+      record.permissions.delete = true;
+    }
+    return record;
+  };
   const descriptions = new Map<string, IssueDescription>();
   if (scenario === "showcase") {
     descriptions.set(`${signedIn.id}:I_repo_122`, issueDescription({ body: SHOWCASE_DESCRIPTION }));
@@ -449,6 +482,7 @@ export function installMockBackend(scenario: Scenario) {
       const filter = args.filter as RepositoryIssueFilter;
       const matches = repositorySource.filter(
         ({ issue, milestone }) =>
+          !deletedIssues.has(issue.id) &&
           (filter.state === "all" || filter.state === issue.state) &&
           (filter.milestone === null || filter.milestone === milestone) &&
           (!filter.labels.length ||
@@ -633,9 +667,12 @@ export function installMockBackend(scenario: Scenario) {
         ? card.id
         : (repositorySource.find(({ issue }) => issue.url === args.url)?.issue.id ?? null);
     },
-    cached_issue: (args) => (descriptionDenied ? null : issueFor(String(args.content))),
+    cached_issue: (args) =>
+      descriptionDenied || deletedIssues.has(String(args.content))
+        ? null
+        : issueFor(String(args.content)),
     refresh_issue: (args) =>
-      descriptionDenied
+      descriptionDenied || deletedIssues.has(String(args.content))
         ? { status: "unavailable" }
         : {
             status: scenario === "offline" ? "offline" : "ready",
@@ -659,6 +696,7 @@ export function installMockBackend(scenario: Scenario) {
       };
     },
     sub_issue_change_pending: (args) => subIssuePending.has(String(args.content)),
+    issue_deletion_pending: (args) => pendingDeletions.has(String(args.content)),
     resolve_sub_issue_candidate: (args) => {
       const issue = references.find((issue) => issue.url === args.url);
       if (!issue) {
@@ -746,6 +784,41 @@ export function installMockBackend(scenario: Scenario) {
     },
     dispatch_issue_intent: (args) => {
       const intent = args.intent as IssueIntent;
+      if (intent.type === "delete_issue") {
+        const content = intent.content_id;
+        if (!issueFor(content).permissions?.delete || pendingDeletions.has(content)) {
+          return { type: "rejected", error: { kind: "Invalid", message: "Deletion unavailable." } };
+        }
+        pendingDeletions.add(content);
+        setTimeout(() => {
+          pendingDeletions.delete(content);
+          const deleted = scenario !== "issue-deletion-refused";
+          const items: string[] = [];
+          if (deleted) {
+            deletedIssues.add(content);
+            for (const source of [board, ...boards.values()]) {
+              for (const column of source?.columns ?? []) {
+                column.cards = column.cards.filter((card) => {
+                  if (card.kind === "issue" && card.id === content) {
+                    items.push(card.item_id);
+                    return false;
+                  }
+                  return true;
+                });
+              }
+            }
+          }
+          void emit("issue-changed", {
+            account: args.account,
+            content,
+            deleted: deleted ? items : null,
+            sub_issues_changed: deleted,
+            error: deleted ? null : "GitHub refused deletion",
+          });
+        }, 200);
+
+        return { type: "accepted", seq: ++dispatchSeq };
+      }
       if (intent.type === "change_sub_issue") {
         const { content_id: parent, change } = intent;
         const original = subIssues.get(parent) ?? [];

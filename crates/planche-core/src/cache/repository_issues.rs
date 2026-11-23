@@ -98,6 +98,10 @@ impl Cache {
         after: Option<&str>,
         mut page: RepositoryIssues,
     ) -> Result<Option<RepositoryIssues>> {
+        let deleted = super::deletion::deleted_issue_ids(&self.conn)?;
+        page.issues.retain(
+            |content| !matches!(content, ItemContent::Issue { id, .. } if deleted.contains(id)),
+        );
         for content in &page.issues {
             if let ItemContent::Issue { id, .. } = content {
                 let denied: bool = self.conn.query_row("SELECT EXISTS(SELECT 1 FROM issue WHERE host = 'github.com' AND account_id = ?1 AND content_id = ?2 AND content IS NULL AND revision > ?3)", params![account.as_str(), id.as_str(), issue_revision], |row| row.get(0))?;

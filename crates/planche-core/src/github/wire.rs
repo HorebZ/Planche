@@ -796,3 +796,49 @@ pub(super) struct RemovedProjectItemData {
 pub(super) struct RemovedProjectItemPayload {
     pub deleted_item_id: Option<String>,
 }
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct IssueDeletionNode {
+    pub id: String,
+    pub title: String,
+    pub number: u32,
+    pub viewer_can_delete: bool,
+    pub repository: IssueDeletionRepository,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct IssueDeletionRepository {
+    pub id: String,
+    pub name_with_owner: String,
+    pub viewer_permission: Option<String>,
+    pub has_issues_enabled: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct DeleteIssueData {
+    pub delete_issue: DeleteIssuePayload,
+}
+
+#[derive(Deserialize)]
+pub(super) struct DeleteIssuePayload {
+    pub repository: DescriptionViewer,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct IssueDeletionVerification {
+    pub id: String,
+    pub viewer_permission: Option<String>,
+    pub has_issues_enabled: bool,
+    pub issue: Value,
+}
+
+#[derive(Deserialize)]
+pub(super) struct IssueDeletionVerificationData {
+    pub viewer: DescriptionViewer,
+    pub target: Value,
+    pub node: Option<Value>,
+}

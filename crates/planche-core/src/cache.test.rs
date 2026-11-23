@@ -340,7 +340,11 @@ fn issue_completeness_migration_preserves_both_version_four_schemas() {
                 .unwrap();
         }
 
-        let seq = cache.enqueue_issue(&account, &intent).unwrap();
+        cache.conn.execute(
+            "INSERT INTO pending_mutation (account_id, content_id, intent, created_at) VALUES (?1, ?2, ?3, 'saved')",
+            params![account.as_str(), content.as_str(), serde_json::to_string(&intent).unwrap()],
+        ).unwrap();
+        let seq = cache.conn.last_insert_rowid();
 
         migrate(&mut cache.conn).unwrap();
         migrate(&mut cache.conn).unwrap();

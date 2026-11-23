@@ -191,6 +191,7 @@ export function createQueryClient() {
       "repository-shortcuts",
       "issue-publication",
       "sub-issues",
+      "issue-deletion",
     ]) {
       void client.cancelQueries({ queryKey: [family] }, { revert: false, silent: true });
       client.removeQueries({ queryKey: [family] });
@@ -319,9 +320,53 @@ function removeIssueAccess(client: QueryClient, account: string, content: string
   void client.resetQueries({ queryKey: ["sub-issues", account, content] });
   void client.invalidateQueries({
     queryKey: ["repository-issues", account],
-    predicate: (query) => query.queryKey.at(-1) === "cached",
+    predicate: (query) => source === "deletion" || query.queryKey.at(-1) === "cached",
   });
   void client.invalidateQueries({ queryKey: ["board"] });
+}
+
+export const issueDeletionKey = (account: string, content: string) =>
+  ["issue-deletion", account, content] as const;
+
+function forgetDeletedIssue(
+  client: QueryClient,
+  account: string,
+  content: string,
+  itemIds: string[],
+) {
+  const ui = useUi.getState();
+  if (ui.detailId && itemIds.includes(ui.detailId)) {
+    ui.closeDetail();
+  }
+  if (ui.linkedIssue?.content === content) {
+    ui.setLinkedIssue(null);
+  }
+  ui.closeIssueTab(content);
+  const undo = ui.undo?.intent;
+  if (
+    undo &&
+    (itemIds.includes(undo.item_id) ||
+      (undo.type === "unarchive" && undo.card.kind === "issue" && undo.card.id === content))
+  ) {
+    ui.invalidateUndo();
+  }
+  useRepositoryViews.setState((state) => ({
+    entries: Object.fromEntries(
+      Object.entries(state.entries).map(([key, view]) => [
+        key,
+        {
+          ...view,
+          selected: view.selected === content ? null : view.selected,
+          detail: view.detail === content ? null : view.detail,
+          activeTab: view.activeTab === content ? null : view.activeTab,
+          tabs: view.tabs.filter((id) => id !== content),
+        },
+      ]),
+    ),
+  }));
+
+  removeIssueAccess(client, account, content, "deletion");
+  client.setQueryData(["issue-comments", "github.com", account, content], []);
 }
 
 export const cachedActivityQuery = (account: string, content: string) =>
@@ -550,6 +595,14 @@ export async function listenToCore(client: QueryClient) {
     events.issueChanged.listen(({ payload }) => {
       if (client.getQueryData(authQuery.queryKey)?.id !== payload.account) {
         return;
+      }
+
+      void client.invalidateQueries({
+        queryKey: issueDeletionKey(payload.account, payload.content),
+      });
+      if (payload.deleted) {
+        forgetDeletedIssue(client, payload.account, payload.content, payload.deleted);
+        notify("Issue deleted on GitHub", "success");
       }
 
       if (payload.sub_issues_changed) {

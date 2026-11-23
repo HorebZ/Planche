@@ -36,7 +36,11 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0011_project_accounts.sql"),
     include_str!("../migrations/0012_draft_body.sql"),
     include_str!("../migrations/0013_issue_publication.sql"),
+    include_str!("../migrations/0014_deleted_issues.sql"),
 ];
+
+#[path = "cache/deletion.rs"]
+mod deletion;
 
 #[path = "cache/publication.rs"]
 mod publication;
@@ -205,7 +209,8 @@ impl Cache {
         let tx = self.conn.unchecked_transaction()?;
         let updated = tx.execute(&format!(
             "UPDATE issue_activity SET activity = ?5, fetched_at = CASE WHEN ?5 IS NULL THEN NULL ELSE {NOW} END
-             WHERE host = ?1 AND account_id = ?2 AND content_id = ?3 AND revision = ?4"),
+             WHERE host = ?1 AND account_id = ?2 AND content_id = ?3 AND revision = ?4
+             AND NOT (?1 = 'github.com' AND EXISTS(SELECT 1 FROM deleted_issue WHERE content_id = ?3))"),
             params![host, account.as_str(), content.as_str(), revision, json],
         )?;
 
@@ -252,7 +257,8 @@ impl Cache {
         // A refusal must also supersede an older successful request still in flight.
         let updated = tx.execute(&format!(
             "UPDATE issue_description SET body = ?5, fetched_at = CASE WHEN ?5 IS NULL THEN NULL ELSE {NOW} END
-             WHERE host = ?1 AND account_id = ?2 AND content_id = ?3 AND revision = ?4"),
+             WHERE host = ?1 AND account_id = ?2 AND content_id = ?3 AND revision = ?4
+             AND NOT (?1 = 'github.com' AND EXISTS(SELECT 1 FROM deleted_issue WHERE content_id = ?3))"),
             params![host, account.as_str(), content.as_str(), revision, body],
         )?;
 
@@ -379,7 +385,8 @@ impl Cache {
         };
         let updated = tx.execute(&format!(
             "UPDATE issue SET content = ?5, complete = 1, permissions = ?6, fetched_at = CASE WHEN ?5 IS NULL THEN NULL ELSE {NOW} END
-             WHERE host = ?1 AND account_id = ?2 AND content_id = ?3 AND revision = ?4"),
+             WHERE host = ?1 AND account_id = ?2 AND content_id = ?3 AND revision = ?4
+             AND NOT (?1 = 'github.com' AND EXISTS(SELECT 1 FROM deleted_issue WHERE content_id = ?3))"),
             params![host, account.as_str(), content.as_str(), revision, json, permissions],
         )?;
 
@@ -422,7 +429,7 @@ impl Cache {
                 let revision = Self::next_issue_revision(&tx)?;
 
                 tx.execute("UPDATE issue SET revision = ?4 WHERE host = ?1 AND account_id = ?2 AND content_id = ?3", params![host, account.as_str(), content.as_str(), revision])?;
-                tx.execute("DELETE FROM pending_mutation WHERE account_id = ?1 AND content_id = ?2 AND project_id IS NULL", params![account.as_str(), content.as_str()])?;
+                tx.execute("DELETE FROM pending_mutation WHERE account_id = ?1 AND content_id = ?2 AND project_id IS NULL AND json_extract(intent, '$.type') != 'delete_issue'", params![account.as_str(), content.as_str()])?;
                 tx.execute("UPDATE issue_comment SET entry = NULL, status = CASE WHEN status = 'sent' THEN 'sent' ELSE 'failed' END, error = 'Issue no longer accessible' WHERE account_id = ?1 AND content_id = ?2", params![account.as_str(), content.as_str()])?;
                 tx.execute("UPDATE issue_activity SET activity = NULL, fetched_at = NULL, revision = revision + 1 WHERE host = ?1 AND account_id = ?2 AND content_id = ?3", params![host, account.as_str(), content.as_str()])?;
             }
@@ -442,7 +449,7 @@ impl Cache {
              ON CONFLICT (host, account_id, content_id) DO UPDATE SET content = NULL, permissions = NULL, fetched_at = NULL, revision = excluded.revision",
             params![host, account.as_str(), content.as_str(), revision],
         )?;
-        self.conn.execute("DELETE FROM pending_mutation WHERE account_id = ?1 AND content_id = ?2 AND project_id IS NULL", params![account.as_str(), content.as_str()])?;
+        self.conn.execute("DELETE FROM pending_mutation WHERE account_id = ?1 AND content_id = ?2 AND project_id IS NULL AND json_extract(intent, '$.type') != 'delete_issue'", params![account.as_str(), content.as_str()])?;
         self.conn.execute("UPDATE issue_activity SET activity = NULL, fetched_at = NULL, revision = revision + 1 WHERE host = ?1 AND account_id = ?2 AND content_id = ?3", params![host, account.as_str(), content.as_str()])?;
         self.conn.execute("UPDATE issue_comment SET entry = NULL, status = CASE WHEN status = 'sent' THEN 'sent' ELSE 'failed' END, error = 'Issue no longer accessible' WHERE account_id = ?1 AND content_id = ?2", params![account.as_str(), content.as_str()])?;
 
@@ -786,6 +793,14 @@ impl Cache {
     /// card, so only the last one is sent. A `Keep` placement inherits the replaced one's.
     pub fn enqueue(&mut self, intent: &Intent) -> Result<i64> {
         let (project_id, item_id) = (intent.project_id(), intent.item_id());
+        let content = match intent {
+            Intent::AddExisting { content_id, .. } => Some(content_id),
+            Intent::Unarchive { card, .. } => match &card.content {
+                ItemContent::Issue { id, .. } => Some(id),
+                _ => None,
+            },
+            _ => None,
+        };
         if !matches!(intent, Intent::SetAssignees { .. }) {
             let meta = self.meta(project_id)?;
             if meta.as_ref().is_some_and(|meta| !meta.can_update)
@@ -842,6 +857,13 @@ impl Cache {
         let account = self.mutation_account()?;
         let account = account.as_ref().map(UserId::as_str);
         let tx = self.write()?;
+        if let Some(content) = content
+            && deletion::is_deleted(&tx, content)?
+        {
+            return Err(Error::IssueDeletion(
+                "This issue was deleted on GitHub.".into(),
+            ));
+        }
         if matches!(intent, Intent::RemoveFromProject { .. }) && !tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM item WHERE id = ?1 AND project_id = ?2 AND kind IN ('ISSUE', 'PULL_REQUEST'))",
             params![item_id.as_str(), project_id.as_str()],
@@ -945,6 +967,19 @@ impl Cache {
 
     pub fn enqueue_issue(&mut self, account: &UserId, intent: &IssueIntent) -> Result<i64> {
         let tx = self.write()?;
+
+        if deletion::is_deleted(&tx, intent.content_id())? {
+            return Err(Error::IssueDeletion(
+                "This issue was deleted on GitHub.".into(),
+            ));
+        }
+        if matches!(intent, IssueIntent::DeleteIssue { .. })
+            && deletion::pending(&tx, account, intent.content_id())?
+        {
+            return Err(Error::IssueDeletion(
+                "This issue already has a queued deletion.".into(),
+            ));
+        }
 
         if matches!(intent, IssueIntent::ChangeSubIssue { .. })
             && has_sub_issue_change(&tx, account, intent.content_id())?
@@ -1205,6 +1240,16 @@ impl Cache {
         let mutation_account = self.mutation_account()?;
         let tx = self.write()?;
         let project = meta.id.as_str();
+        let deleted = deletion::deleted_issue_ids(&tx)?;
+        let filtered;
+        let items = if items.iter().any(
+            |item| matches!(&item.content, ItemContent::Issue { id, .. } if deleted.contains(id)),
+        ) {
+            filtered = items.iter().filter(|item| !matches!(&item.content, ItemContent::Issue { id, .. } if deleted.contains(id))).cloned().collect::<Vec<_>>();
+            &filtered
+        } else {
+            items
+        };
 
         if tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM kv WHERE key = ?1 AND CAST(value AS INTEGER) > ?2)",

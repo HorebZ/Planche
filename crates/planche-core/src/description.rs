@@ -270,6 +270,7 @@ impl Descriptions {
             IssueIntent::AddComment { .. } => permissions.comment,
             IssueIntent::UpdateBody { .. } => permissions.update,
             IssueIntent::ChangeSubIssue { .. } => permissions.update,
+            IssueIntent::DeleteIssue { .. } => permissions.delete,
             IssueIntent::Publish { .. } => false,
         }) {
             return Err(Error::Http(403));
@@ -277,6 +278,17 @@ impl Descriptions {
 
         if let IssueIntent::ChangeSubIssue { content_id, change } = intent {
             change.validate(content_id)?;
+        }
+        if let IssueIntent::DeleteIssue {
+            confirmation,
+            probe,
+            ..
+        } = intent
+            && (probe.is_some() || !confirmation.matches(&issue.content))
+        {
+            return Err(Error::IssueDeletion(
+                "Refresh the issue and confirm its deletion again.".into(),
+            ));
         }
 
         cache.enqueue_issue(account, intent)
@@ -373,6 +385,7 @@ impl Descriptions {
                         account: account.clone(),
                         content: mutation.intent.content_id().clone(),
                         error: None,
+                        deleted: None,
                         sub_issues_changed: matches!(
                             (action, &outcome),
                             (
@@ -383,6 +396,53 @@ impl Descriptions {
                                 crate::issue::publication::PublicationOutcome::Published { .. }
                             )
                         ),
+                    });
+                    continue 'queue;
+                }
+
+                if let Operation::DeleteIssue {
+                    content,
+                    confirmation,
+                    probe,
+                } = &operation
+                {
+                    let result = crate::sync::deletion::delete_issue(
+                        remote,
+                        account,
+                        content,
+                        confirmation,
+                        probe.as_ref(),
+                        |probe| {
+                            let mut checkpoint = mutation.clone();
+                            if let IssueIntent::DeleteIssue { probe: saved, .. } =
+                                &mut checkpoint.intent
+                            {
+                                *saved = Some(probe.clone());
+                            }
+                            self.in_session(cache, &session, |cache| {
+                                cache.remember_issue_deletion(&checkpoint)
+                            })
+                        },
+                    )
+                    .await;
+
+                    let deleted = self.in_session(cache, &session, |cache| match &result {
+                        Ok(()) => cache.finish_issue_deletion(content).map(Some),
+                        Err(error) if error.is_transient() => cache
+                            .release(mutation.seq, &error.to_string())
+                            .map(|()| None),
+                        Err(_) => cache.remove(mutation.seq).map(|()| None),
+                    })?;
+                    if result.as_ref().is_err_and(Error::is_transient) {
+                        return result;
+                    }
+
+                    changed(crate::issue::IssueChange {
+                        account: account.clone(),
+                        content: content.clone(),
+                        deleted,
+                        sub_issues_changed: result.is_ok(),
+                        error: result.err().map(|error| error.to_string()),
                     });
                     continue 'queue;
                 }
@@ -454,6 +514,7 @@ impl Descriptions {
                             content: mutation.intent.content_id().clone(),
                             error: None,
                             sub_issues_changed: false,
+                            deleted: None,
                         });
                     }
 
@@ -474,6 +535,7 @@ impl Descriptions {
                 content: mutation.intent.content_id().clone(),
                 error: failure.map(|error| error.to_string()),
                 sub_issues_changed,
+                deleted: None,
             });
         }
     }

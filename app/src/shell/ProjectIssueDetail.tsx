@@ -13,6 +13,7 @@ import { IssueDetail } from "@/components/ui/issue-detail";
 import { notify } from "@/components/ui/toast";
 import { type Board, commands, type ViewId } from "@/ipc/bindings.types";
 import { errorMessage, projectQuery } from "@/ipc/queries";
+import { IssueDeletionAction } from "./IssueDeletion";
 import { IssuePublication } from "./IssuePublication";
 import { RemoveFromProject } from "./ProjectMembership";
 import { IssueSubIssues } from "./SubIssues";
@@ -219,6 +220,11 @@ function ProjectDetail({ board, account, offline, viewId = null, contextNotice, 
             sourceUrl={card.url}
             offline={offline}
             onOpenLink={onOpenLink}
+          />
+          <IssueDeletionAction
+            account={account}
+            content={card.id}
+            offline={offline}
           />
         </div>
       ) : null}

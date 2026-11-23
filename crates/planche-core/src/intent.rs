@@ -86,6 +86,11 @@ pub enum Placement {
 /// One GitHub mutation, named after its operation in `graphql/mutations.graphql`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Operation {
+    DeleteIssue {
+        content: ContentId,
+        confirmation: crate::issue::deletion::IssueDeletionConfirmation,
+        probe: Option<crate::issue::deletion::IssueDeletionProbe>,
+    },
     AddExistingItem {
         project_id: ProjectId,
         content_id: ContentId,

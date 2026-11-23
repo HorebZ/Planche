@@ -10,7 +10,7 @@ use tokio::task::JoinHandle;
 use crate::Error;
 use crate::cache::Cache;
 use crate::description::Descriptions;
-use crate::domain::{ActivityEntry, ContentId, ItemContent, User, UserId};
+use crate::domain::{ActivityEntry, ContentId, ItemContent, ItemId, User, UserId};
 use crate::intent::Operation;
 use crate::sync::Remote;
 
@@ -22,12 +22,17 @@ use publication::Publication;
 pub mod sub_issues;
 use sub_issues::SubIssueChange;
 
+#[path = "issue.deletion.rs"]
+pub mod deletion;
+use deletion::{IssueDeletionConfirmation, IssueDeletionProbe};
+
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct IssueChange {
     pub account: UserId,
     pub content: ContentId,
     pub error: Option<String>,
     pub sub_issues_changed: bool,
+    pub deleted: Option<Vec<ItemId>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -159,6 +164,12 @@ pub enum IssueIntent {
         content_id: ContentId,
         change: SubIssueChange,
     },
+    DeleteIssue {
+        content_id: ContentId,
+        confirmation: IssueDeletionConfirmation,
+        #[serde(default)]
+        probe: Option<IssueDeletionProbe>,
+    },
 }
 
 impl IssueIntent {
@@ -167,6 +178,7 @@ impl IssueIntent {
             Self::SetAssignees { content_id, .. }
             | Self::Publish { content_id, .. }
             | Self::ChangeSubIssue { content_id, .. }
+            | Self::DeleteIssue { content_id, .. }
             | Self::AddComment { content_id, .. }
             | Self::UpdateBody { content_id, .. } => content_id,
         }
@@ -185,7 +197,8 @@ impl IssueIntent {
             Self::AddComment { .. }
             | Self::UpdateBody { .. }
             | Self::Publish { .. }
-            | Self::ChangeSubIssue { .. } => {}
+            | Self::ChangeSubIssue { .. }
+            | Self::DeleteIssue { .. } => {}
             Self::SetAssignees { add, remove, .. } => {
                 for user in add {
                     if !assignees.iter().any(|assigned| assigned.id == user.id) {
@@ -199,6 +212,18 @@ impl IssueIntent {
     }
 
     pub fn to_operations(&self) -> Vec<Operation> {
+        if let Self::DeleteIssue {
+            content_id,
+            confirmation,
+            probe,
+        } = self
+        {
+            return vec![Operation::DeleteIssue {
+                content: content_id.clone(),
+                confirmation: confirmation.clone(),
+                probe: probe.clone(),
+            }];
+        }
         if let Self::ChangeSubIssue { content_id, change } = self {
             return vec![Operation::ChangeSubIssue {
                 parent: content_id.clone(),

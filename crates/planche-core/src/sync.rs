@@ -20,10 +20,53 @@ use crate::error::{Error, GraphqlError, Result};
 use crate::github::GithubClient;
 use crate::github::ops::{self, ItemsPage};
 use crate::intent::{Intent, Operation, Placement, to_operations};
+use crate::issue::deletion::{IssueDeletionConfirmation, IssueDeletionProbe};
 use crate::issue::publication::{Publication, PublicationOutcome};
+
+#[path = "sync/deletion.rs"]
+pub(crate) mod deletion;
 
 /// The GitHub calls the engine makes. Tests swap in a fake.
 pub trait Remote: Send + Sync + 'static {
+    fn issue_deletion_target(
+        &self,
+        _account: &UserId,
+        _content: &ContentId,
+        _confirmation: &IssueDeletionConfirmation,
+    ) -> impl Future<Output = Result<IssueDeletionProbe>> + Send {
+        async {
+            Err(Error::IssueDeletion(
+                "Deletion is unavailable on this remote.".into(),
+            ))
+        }
+    }
+
+    fn delete_issue(
+        &self,
+        _content: &ContentId,
+        _probe: &IssueDeletionProbe,
+    ) -> impl Future<Output = Result<()>> + Send {
+        async {
+            Err(Error::IssueDeletion(
+                "Deletion is unavailable on this remote.".into(),
+            ))
+        }
+    }
+
+    fn verify_issue_deletion(
+        &self,
+        _account: &UserId,
+        _content: &ContentId,
+        _number: u32,
+        _probe: &IssueDeletionProbe,
+    ) -> impl Future<Output = Result<bool>> + Send {
+        async {
+            Err(Error::IssueDeletion(
+                "Deletion verification is unavailable on this remote.".into(),
+            ))
+        }
+    }
+
     fn publish_issue(
         &self,
         _account: &UserId,
@@ -75,6 +118,33 @@ pub trait Remote: Send + Sync + 'static {
 }
 
 impl Remote for GithubClient {
+    fn issue_deletion_target(
+        &self,
+        account: &UserId,
+        content: &ContentId,
+        confirmation: &IssueDeletionConfirmation,
+    ) -> impl Future<Output = Result<IssueDeletionProbe>> + Send {
+        ops::issue_deletion_target(self, account, content, confirmation)
+    }
+
+    fn delete_issue(
+        &self,
+        content: &ContentId,
+        probe: &IssueDeletionProbe,
+    ) -> impl Future<Output = Result<()>> + Send {
+        ops::delete_issue(self, content, probe)
+    }
+
+    fn verify_issue_deletion(
+        &self,
+        account: &UserId,
+        content: &ContentId,
+        number: u32,
+        probe: &IssueDeletionProbe,
+    ) -> impl Future<Output = Result<bool>> + Send {
+        ops::verify_issue_deletion(self, account, content, number, probe)
+    }
+
     fn publish_issue(
         &self,
         account: &UserId,

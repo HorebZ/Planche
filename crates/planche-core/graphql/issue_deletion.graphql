@@ -1,0 +1,28 @@
+query IssueDeletionTarget($id: ID!) {
+  viewer { id }
+  node(id: $id) {
+    __typename
+    ... on Issue {
+      id title number viewerCanDelete
+      repository { id nameWithOwner viewerPermission hasIssuesEnabled }
+    }
+  }
+}
+
+mutation DeleteIssue($id: ID!) {
+  deleteIssue(input: { issueId: $id }) {
+    repository { id }
+  }
+}
+
+query VerifyIssueDeletion($repositoryId: ID!, $number: Int!, $issueId: ID!) {
+  viewer { id }
+  target: node(id: $issueId) { id }
+  node(id: $repositoryId) {
+    __typename
+    ... on Repository {
+      id viewerPermission hasIssuesEnabled
+      issue(number: $number) { id }
+    }
+  }
+}
