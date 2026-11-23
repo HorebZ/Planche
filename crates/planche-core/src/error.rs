@@ -7,6 +7,10 @@ pub type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("{0}")]
+    ProjectItem(String),
+    #[error("The card was linked, but setting its Project status failed: {0}")]
+    ProjectItemStatus(Box<Error>),
+    #[error("{0}")]
     SubIssue(String),
     #[error("{0}")]
     InvalidRepository(String),
@@ -78,6 +82,7 @@ impl Error {
     /// Any other error from a mutation is definitive.
     pub fn is_transient(&self) -> bool {
         match self {
+            Self::ProjectItemStatus(error) => error.is_transient(),
             Self::Network(_) | Self::RateLimited { .. } | Self::Unauthorized => true,
             Self::Http(status) => *status == 429 || *status >= 500,
             _ => false,

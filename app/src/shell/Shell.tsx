@@ -56,6 +56,7 @@ import { useUi } from "@/stores/ui";
 import { LinkedIssuePanel } from "./IssuePanel";
 import { IssuePublication } from "./IssuePublication";
 import { ProjectIssueDetail } from "./ProjectIssueDetail";
+import { AddExistingItem } from "./ProjectMembership";
 import { AppSidebar, signOut } from "./Sidebar";
 import { SyncErrorToast } from "./SyncErrorToast";
 import { footerText } from "./syncText";
@@ -680,14 +681,27 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
                 }}
                 dragging={dragging}
                 visibleCount={visibleCount}
-                newIssue={
+                issueActions={
                   auth.data?.id && data && !dragging ? (
-                    <IssuePublication
-                      key={`${auth.data.id}:${projectId}`}
-                      account={auth.data.id}
-                      context={`project:${projectId}`}
-                      project={project.data?.can_update ? projectId : undefined}
-                    />
+                    <>
+                      {project.data?.can_update && (
+                        <AddExistingItem
+                          key={`add-existing:${auth.data.id}:${projectId}`}
+                          account={auth.data.id}
+                          board={data}
+                          statusField={project.data.fields.find(
+                            (field) => field.name.toLowerCase() === "status" && field.options,
+                          )}
+                          onRun={actions.run}
+                        />
+                      )}
+                      <IssuePublication
+                        key={`${auth.data.id}:${projectId}`}
+                        account={auth.data.id}
+                        context={`project:${projectId}`}
+                        project={project.data?.can_update ? projectId : undefined}
+                      />
+                    </>
                   ) : null
                 }
                 hiddenProperties={viewPreferences?.hiddenProperties}

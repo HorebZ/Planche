@@ -28,7 +28,7 @@ type ToolbarProps = {
   onFilterClose: (event: Event) => void;
   dragging: boolean;
   visibleCount: number;
-  newIssue?: ReactNode;
+  issueActions?: ReactNode;
 };
 
 export function Toolbar({
@@ -48,7 +48,7 @@ export function Toolbar({
   onFilterClose,
   dragging,
   visibleCount,
-  newIssue,
+  issueActions,
 }: ToolbarProps) {
   const boardViews = project?.views.filter((v) => v.layout === "Board") ?? [];
   const currentView = project?.views.find((v) => v.number === board?.view?.number);
@@ -155,7 +155,7 @@ export function Toolbar({
           onChange={onPropertyChange}
           disabled={!board}
         />
-        {newIssue}
+        {issueActions}
         <Button
           variant="ghost"
           size="icon"

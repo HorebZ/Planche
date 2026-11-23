@@ -222,17 +222,7 @@ async fn add_to_project(
     let client = client
         .for_owner(&project.owner, Some(project.owner_is_org))
         .await?;
-    let data = client
-        .query::<wire::AddedIssueData>(
-            DOCUMENT,
-            "AddIssueToProject",
-            json!({ "projectId": id, "issueId": issue }),
-        )
-        .await?
-        .data;
+    super::project_items::link(&client, id, issue).await?;
 
-    if data.add_project_v2_item_by_id.item.id.is_empty() {
-        return Err(Error::Decode("project addition has no item ID".into()));
-    }
     Ok(())
 }

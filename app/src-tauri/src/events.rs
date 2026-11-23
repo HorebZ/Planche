@@ -69,10 +69,7 @@ pub fn relay(app: AppHandle, project: ProjectId, mut events: Receiver<SyncEvent>
                     changed.emit(&app)
                 }
                 SyncEvent::MutationFailed { mutation, error } => {
-                    println!(
-                        "mutation failed, rolled back: {} ({error})",
-                        mutation.intent.item_id()
-                    );
+                    println!("mutation failed: {} ({error})", mutation.intent.item_id());
 
                     let _ = MutationFailed {
                         intent: mutation.intent,

@@ -786,10 +786,49 @@ impl Cache {
     /// card, so only the last one is sent. A `Keep` placement inherits the replaced one's.
     pub fn enqueue(&mut self, intent: &Intent) -> Result<i64> {
         let (project_id, item_id) = (intent.project_id(), intent.item_id());
-        if !matches!(intent, Intent::SetAssignees { .. })
-            && self.meta(project_id)?.is_some_and(|meta| !meta.can_update)
-        {
-            return Err(Error::ReadOnlyProject);
+        if !matches!(intent, Intent::SetAssignees { .. }) {
+            let meta = self.meta(project_id)?;
+            if meta.as_ref().is_some_and(|meta| !meta.can_update)
+                || (meta.is_none()
+                    && matches!(
+                        intent,
+                        Intent::AddExisting { .. } | Intent::RemoveFromProject { .. }
+                    ))
+            {
+                return Err(Error::ReadOnlyProject);
+            }
+            if let Intent::AddExisting {
+                content_id,
+                status,
+                linked_item_id,
+                ..
+            } = intent
+            {
+                if linked_item_id.is_some()
+                    || content_id.as_str().is_empty()
+                    || item_id.as_str() != format!("existing:{content_id}")
+                {
+                    return Err(Error::ProjectItem(
+                        "Choose an issue or pull request to add.".into(),
+                    ));
+                }
+                if let Some(status) = status
+                    && !meta.is_some_and(|meta| {
+                        meta.fields.iter().any(|field| {
+                            field.id == status.field_id
+                                && field.name.eq_ignore_ascii_case("Status")
+                                && field.options.as_ref().is_some_and(|options| {
+                                    options.iter().any(|option| option.id == status.option_id)
+                                })
+                        })
+                    })
+                {
+                    return Err(Error::ProjectItem(
+                        "That Project status no longer exists. Sync and choose another status."
+                            .into(),
+                    ));
+                }
+            }
         }
 
         if matches!(intent, Intent::UpdateDraft { .. }) {
@@ -803,6 +842,41 @@ impl Cache {
         let account = self.mutation_account()?;
         let account = account.as_ref().map(UserId::as_str);
         let tx = self.write()?;
+        if matches!(intent, Intent::RemoveFromProject { .. }) && !tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM item WHERE id = ?1 AND project_id = ?2 AND kind IN ('ISSUE', 'PULL_REQUEST'))",
+            params![item_id.as_str(), project_id.as_str()],
+            |row| row.get::<_, bool>(0),
+        )? {
+            return Err(Error::CardNotFound(item_id.to_string()));
+        }
+        if matches!(
+            intent,
+            Intent::AddExisting { .. } | Intent::RemoveFromProject { .. }
+        ) {
+            let existing = tx
+                .query_row(
+                    "SELECT seq, intent FROM pending_mutation
+                 WHERE item_id = ?1 AND project_id = ?2 AND project_account_id IS ?3
+                 AND status IN ('pending', 'in_flight')
+                 AND json_extract(intent, '$.type') IN ('add_existing', 'remove_from_project')",
+                    params![item_id.as_str(), project_id.as_str(), account],
+                    |row| Ok((row.get(0)?, row.get::<_, String>(1)?)),
+                )
+                .optional()?;
+            if let Some((seq, existing)) = existing {
+                let mut existing = decode_intent(&existing)?;
+                if let Intent::AddExisting { linked_item_id, .. } = &mut existing {
+                    *linked_item_id = None;
+                }
+                return if existing == *intent {
+                    Ok(seq)
+                } else {
+                    Err(Error::ProjectItem(
+                        "Wait for the pending Project change to finish.".into(),
+                    ))
+                };
+            }
+        }
         let converting = tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM pending_mutation WHERE account_id = ?1
              AND status IN ('pending', 'in_flight') AND json_extract(intent, '$.action.type') = 'convert'
@@ -1066,6 +1140,16 @@ impl Cache {
         self.conn.execute(
             "UPDATE pending_mutation SET status = 'pending', last_error = ?2 WHERE seq = ?1",
             params![seq, error],
+        )?;
+
+        Ok(())
+    }
+
+    pub(crate) fn continue_after_link(&self, mutation: &Mutation) -> Result<()> {
+        self.conn.execute(
+            "UPDATE pending_mutation SET intent = ?2, status = 'pending', last_error = NULL
+             WHERE seq = ?1 AND status = 'in_flight'",
+            params![mutation.seq, encode_intent(&mutation.intent)],
         )?;
 
         Ok(())

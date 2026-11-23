@@ -54,6 +54,24 @@ pub enum Intent {
         title: String,
         body: String,
     },
+    RemoveFromProject {
+        project_id: ProjectId,
+        item_id: ItemId,
+    },
+    AddExisting {
+        project_id: ProjectId,
+        item_id: ItemId,
+        content_id: ContentId,
+        status: Option<ProjectItemStatus>,
+        #[serde(default)]
+        linked_item_id: Option<ItemId>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct ProjectItemStatus {
+    pub field_id: FieldId,
+    pub option_id: OptionId,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -68,6 +86,14 @@ pub enum Placement {
 /// One GitHub mutation, named after its operation in `graphql/mutations.graphql`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Operation {
+    AddExistingItem {
+        project_id: ProjectId,
+        content_id: ContentId,
+    },
+    RemoveProjectItem {
+        project_id: ProjectId,
+        item_id: ItemId,
+    },
     ChangeSubIssue {
         parent: ContentId,
         change: crate::issue::sub_issues::SubIssueChange,
@@ -156,6 +182,8 @@ impl Intent {
             Self::MoveCard { project_id, .. }
             | Self::SetAssignees { project_id, .. }
             | Self::Archive { project_id, .. }
+            | Self::RemoveFromProject { project_id, .. }
+            | Self::AddExisting { project_id, .. }
             | Self::Unarchive { project_id, .. }
             | Self::UpdateDraft { project_id, .. }
             | Self::CreateDraft { project_id, .. } => project_id,
@@ -167,6 +195,8 @@ impl Intent {
             Self::MoveCard { item_id, .. }
             | Self::SetAssignees { item_id, .. }
             | Self::Archive { item_id, .. }
+            | Self::RemoveFromProject { item_id, .. }
+            | Self::AddExisting { item_id, .. }
             | Self::Unarchive { item_id, .. }
             | Self::UpdateDraft { item_id, .. }
             | Self::CreateDraft { item_id, .. } => item_id,
@@ -252,7 +282,8 @@ pub fn apply(mut board: Board, intent: &Intent) -> Board {
 
             board
         }
-        Intent::Archive { item_id, .. } => {
+        Intent::AddExisting { .. } => board,
+        Intent::Archive { item_id, .. } | Intent::RemoveFromProject { item_id, .. } => {
             let order = order_without(order(&board), item_id);
 
             if take(&mut board, item_id).is_none() {
@@ -517,6 +548,32 @@ pub fn to_operations(intent: &Intent, board: &Board) -> Result<Vec<Operation>> {
         } => vec![Operation::ArchiveItem {
             project_id: project_id.clone(),
             item_id: item_id.clone(),
+        }],
+        Intent::RemoveFromProject {
+            project_id,
+            item_id,
+        } => vec![Operation::RemoveProjectItem {
+            project_id: project_id.clone(),
+            item_id: item_id.clone(),
+        }],
+        Intent::AddExisting {
+            project_id,
+            linked_item_id: Some(item_id),
+            status: Some(status),
+            ..
+        } => vec![Operation::SetSingleSelect {
+            project_id: project_id.clone(),
+            item_id: item_id.clone(),
+            field_id: status.field_id.clone(),
+            option_id: status.option_id.clone(),
+        }],
+        Intent::AddExisting {
+            project_id,
+            content_id,
+            ..
+        } => vec![Operation::AddExistingItem {
+            project_id: project_id.clone(),
+            content_id: content_id.clone(),
         }],
         Intent::Unarchive {
             project_id,

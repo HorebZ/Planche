@@ -167,6 +167,9 @@ impl GithubClient {
                     | "AssignableUsers"
                     | "SubIssues"
                     | "SubIssueCandidate"
+                    | "ProjectItemByUrl"
+                    | "ProjectItemByNumber"
+                    | "SearchProjectItems"
             );
         Ok(if content {
             self.app_token.as_deref().unwrap_or(&self.token)

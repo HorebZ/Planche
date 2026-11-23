@@ -1,6 +1,7 @@
 //! Serde mirrors of the GraphQL responses. Private to `github/`; `ops.rs` converts them.
 
 use serde::Deserialize;
+use serde_json::Value;
 
 #[derive(Deserialize)]
 pub(super) struct RepositoryCatalogData {
@@ -661,17 +662,6 @@ pub(super) struct PublishedIssue {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct AddedIssueData {
-    pub add_project_v2_item_by_id: AddedIssuePayload,
-}
-
-#[derive(Deserialize)]
-pub(super) struct AddedIssuePayload {
-    pub item: DescriptionViewer,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub(super) struct RelatedIssueNode {
     pub id: String,
     pub title: String,
@@ -749,4 +739,60 @@ pub(super) struct ReorderSubIssueData {
 #[derive(Deserialize)]
 pub(super) struct ReorderSubIssuePayload {
     pub issue: DescriptionViewer,
+}
+
+#[derive(Deserialize)]
+pub(super) struct ProjectItemByUrlData {
+    pub viewer: DescriptionViewer,
+    pub node: Option<Value>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct ProjectItemByNumberData {
+    pub viewer: DescriptionViewer,
+    pub repository: Option<ProjectItemByUrlNode>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct ProjectItemByUrlNode {
+    pub node: Option<Value>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct SearchProjectItemsData {
+    pub viewer: DescriptionViewer,
+    pub issues: Nodes<Value>,
+    #[serde(rename = "pullRequests")]
+    pub pull_requests: Nodes<Value>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct LinkedProjectItemData {
+    pub add_project_v2_item_by_id: LinkedProjectItemPayload,
+}
+
+#[derive(Deserialize)]
+pub(super) struct LinkedProjectItemPayload {
+    pub item: LinkedProjectItem,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct LinkedProjectItem {
+    pub id: String,
+    pub is_archived: bool,
+    pub project: DescriptionViewer,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct RemovedProjectItemData {
+    pub delete_project_v2_item: RemovedProjectItemPayload,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct RemovedProjectItemPayload {
+    pub deleted_item_id: Option<String>,
 }

@@ -904,3 +904,163 @@ async fn a_draft_left_in_flight_waits_for_the_next_sync_to_decide() {
 
     assert_eq!(drafts(&board).len(), 1);
 }
+
+#[tokio::test]
+async fn adding_an_existing_item_reuses_the_link_when_status_needs_retry() {
+    use crate::domain::ContentId;
+    use crate::intent::ProjectItemStatus;
+
+    let github = FakeGithub::new();
+    let (path, mut cache, project) = synced("link-status-retry", &github).await;
+    let meta = cache.meta(&project).unwrap().unwrap();
+    let status = meta
+        .fields
+        .iter()
+        .find(|field| field.name == "Status")
+        .unwrap();
+    let choice = ProjectItemStatus {
+        field_id: status.id.clone(),
+        option_id: status.options.as_ref().unwrap()[1].id.clone(),
+    };
+    let content = ContentId("I_existing_link".into());
+    let intent = Intent::AddExisting {
+        project_id: project.clone(),
+        item_id: ItemId(format!("existing:{content}")),
+        content_id: content.clone(),
+        status: Some(choice.clone()),
+        linked_item_id: None,
+    };
+
+    let seq = cache.enqueue(&intent).unwrap();
+    assert_eq!(cache.enqueue(&intent).unwrap(), seq);
+    github.edit(|state| state.fail_project_status = true);
+    assert!(matches!(
+        sync::flush(&mut cache, &github, &project, |_| {}).await,
+        Err(Error::ProjectItemStatus(_))
+    ));
+    let before = github.edit(|state| {
+        state
+            .items
+            .iter()
+            .find(|item| matches!(&item.content, ItemContent::Issue { id, .. } if id == &content))
+            .unwrap()
+            .clone()
+    });
+    assert!(before.single_selects.is_empty());
+    assert_eq!(cache.pending_count(&project).unwrap(), 1);
+    drop(cache);
+
+    let mut cache = Cache::open(&path).unwrap();
+    sync::flush(&mut cache, &github, &project, |_| {})
+        .await
+        .unwrap();
+    sync_once(&mut cache, &github).await.unwrap();
+
+    let (_, items) = cache.snapshot(&project).unwrap().unwrap();
+    let matching = items
+        .iter()
+        .filter(|item| matches!(&item.content, ItemContent::Issue { id, .. } if id == &content))
+        .collect::<Vec<_>>();
+    assert_eq!(matching.len(), 1);
+    assert_eq!(matching[0].id, before.id);
+    assert_eq!(matching[0].content, before.content);
+    assert_eq!(
+        matching[0].single_selects,
+        [(choice.field_id, choice.option_id)]
+    );
+    assert_eq!(
+        github.edit(|state| state
+            .executed
+            .iter()
+            .filter(|operation| matches!(operation, Operation::AddExistingItem { .. }))
+            .count()),
+        1
+    );
+    assert_eq!(cache.pending_count(&project).unwrap(), 0);
+}
+
+#[tokio::test]
+async fn a_new_link_restores_an_archived_card_without_changing_its_properties() {
+    let github = FakeGithub::new();
+    let (item, content) = github.edit(|state| {
+        let item = state
+            .items
+            .iter_mut()
+            .find(|item| matches!(item.content, ItemContent::PullRequest { .. }))
+            .unwrap();
+        item.archived = true;
+        let ItemContent::PullRequest { id, .. } = &item.content else {
+            unreachable!()
+        };
+        (item.clone(), id.clone())
+    });
+    let (path, mut cache, project) = synced("restore-linked-card", &github).await;
+
+    cache
+        .enqueue(&Intent::AddExisting {
+            project_id: project.clone(),
+            item_id: ItemId(format!("existing:{content}")),
+            content_id: content,
+            status: None,
+            linked_item_id: None,
+        })
+        .unwrap();
+    let engine = sync::spawn(
+        cache,
+        github,
+        config(SyncInterval::Manual, true),
+        Arc::new(SystemClock),
+    );
+    let mut events = engine.subscribe();
+    engine.send(SyncCommand::Flush).await;
+    tokio::time::timeout(Duration::from_secs(2), until_synced(&mut events))
+        .await
+        .unwrap();
+    engine.shutdown().await;
+
+    let cache = Cache::open(&path).unwrap();
+    let (_, items) = cache.snapshot(&project).unwrap().unwrap();
+    let restored = items
+        .iter()
+        .find(|candidate| candidate.id == item.id)
+        .unwrap();
+    assert!(!restored.archived);
+    assert_eq!(restored.single_selects, item.single_selects);
+    assert_eq!(restored.content, item.content);
+}
+
+#[tokio::test]
+async fn removing_one_project_card_keeps_the_issue_and_its_other_project_card() {
+    let github = FakeGithub::new();
+    let (_, mut cache, project) = synced("remove-one-project-card", &github).await;
+    let (mut other, items) = cache.snapshot(&project).unwrap().unwrap();
+    let item = items
+        .into_iter()
+        .find(|item| matches!(item.content, ItemContent::Issue { .. }))
+        .unwrap();
+    let mut other_card = item.clone();
+    other.id = ProjectId("PVT_other".into());
+    other.number += 1;
+    other.fields.clear();
+    other.views.clear();
+    other_card.id = ItemId("PVTI_other".into());
+    other_card.single_selects.clear();
+    cache
+        .write_snapshot(&other, &[other_card.clone()], false)
+        .unwrap();
+
+    cache
+        .enqueue(&Intent::RemoveFromProject {
+            project_id: project.clone(),
+            item_id: item.id.clone(),
+        })
+        .unwrap();
+    sync::flush(&mut cache, &github, &project, |_| {})
+        .await
+        .unwrap();
+    sync_once(&mut cache, &github).await.unwrap();
+
+    let (_, items) = cache.snapshot(&project).unwrap().unwrap();
+    assert!(!items.iter().any(|candidate| candidate.id == item.id));
+    assert_eq!(cache.snapshot(&other.id).unwrap().unwrap().1, [other_card]);
+}

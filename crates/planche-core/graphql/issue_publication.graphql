@@ -35,9 +35,3 @@ mutation ConvertDraftIssue($itemId: ID!, $repositoryId: ID!) {
     }
   }
 }
-
-mutation AddIssueToProject($projectId: ID!, $issueId: ID!) {
-  addProjectV2ItemById(input: { projectId: $projectId, contentId: $issueId }) {
-    item { id }
-  }
-}

@@ -13,11 +13,14 @@ function find(board: Board, id: string) {
 }
 
 /**
- * The intent that undoes `intent`, from `board` as it was before it. `null` when it cannot be
- * undone: a new draft would need `deleteProjectV2Item`, which v1 does not send.
+ * The intent that undoes `intent`, from `board` as it was before it.
  */
 export function inverse(board: Board, intent: Intent): Intent | null {
-  if (intent.type === "create_draft") {
+  if (
+    intent.type === "create_draft" ||
+    intent.type === "add_existing" ||
+    intent.type === "remove_from_project"
+  ) {
     return null;
   }
 
@@ -81,6 +84,8 @@ export const verbs: Record<Intent["type"], string> = {
   unarchive: "restore",
   create_draft: "create",
   update_draft: "update",
+  add_existing: "add",
+  remove_from_project: "remove",
 };
 
 /** `#11` for an issue or a pull request, the quoted title for a draft. */
@@ -96,6 +101,9 @@ export function cardRef(card: Card) {
 export function describe(board: Board, intent: Intent): string {
   if (intent.type === "create_draft") {
     return `Draft "${intent.title}" created`;
+  }
+  if (intent.type === "add_existing") {
+    return "Project addition queued";
   }
 
   const card = intent.type === "unarchive" ? intent.card : find(board, intent.item_id)?.card;
@@ -125,6 +133,8 @@ export function describe(board: Board, intent: Intent): string {
 
     case "archive":
       return `${ref} archived`;
+    case "remove_from_project":
+      return `Removal of ${ref} from Project queued`;
     case "unarchive":
       return `${ref} restored`;
     case "update_draft":

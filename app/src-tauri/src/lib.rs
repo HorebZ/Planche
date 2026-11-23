@@ -58,6 +58,7 @@ fn builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::dispatch_issue_intent,
             commands::issue_publication,
             commands::get_sub_issues,
+            commands::find_project_items,
             commands::resolve_sub_issue_candidate,
             commands::sub_issue_change_pending,
             commands::list_assignable_users,

@@ -589,6 +589,10 @@ export async function listenToCore(client: QueryClient) {
       }
     }),
     events.mutationFailed.listen(({ payload }) => {
+      if (payload.intent.type === "add_existing" || payload.intent.type === "remove_from_project") {
+        notify(payload.message, "error");
+        return;
+      }
       // Rust has dropped the row; the board-changed that follows brings the card back, and
       // the board slides it from where it is now.
       const id = payload.intent.item_id;

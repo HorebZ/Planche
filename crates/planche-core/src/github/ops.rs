@@ -37,6 +37,10 @@ pub use issue_publication::publish_issue;
 mod sub_issues;
 pub use sub_issues::{sub_issue_candidate, sub_issues};
 
+#[path = "project_items.rs"]
+mod project_items;
+pub use project_items::find_project_items;
+
 pub async fn issue_activity(
     client: &GithubClient,
     account: &UserId,
@@ -181,7 +185,7 @@ pub async fn issue_reference(
     account: &UserId,
     url: &str,
 ) -> Result<Option<ContentId>> {
-    let url = parse_issue_url(url)?;
+    let url = parse_issue_url(url, false)?;
     let data = client
         .query::<wire::IssueData>(
             include_str!("../../graphql/issue_reference.graphql"),
@@ -194,7 +198,7 @@ pub async fn issue_reference(
     reference_from_wire(data, account)
 }
 
-fn parse_issue_url(url: &str) -> Result<reqwest::Url> {
+fn parse_issue_url(url: &str, allow_pull_request: bool) -> Result<reqwest::Url> {
     let url = reqwest::Url::parse(url).map_err(|error| Error::Decode(error.to_string()))?;
     let segments: Vec<_> = url.path().trim_matches('/').split('/').collect();
     if url.scheme() != "https"
@@ -203,7 +207,7 @@ fn parse_issue_url(url: &str) -> Result<reqwest::Url> {
         || url.password().is_some()
         || url.port().is_some()
         || segments.len() != 4
-        || segments[2] != "issues"
+        || !(segments[2] == "issues" || (allow_pull_request && segments[2] == "pull"))
         || segments[3]
             .parse::<u64>()
             .ok()
@@ -667,6 +671,22 @@ pub async fn items_page(
 /// Sends one mutation. `AddDraftIssue` answers with the new item's ID.
 pub async fn execute(client: &GithubClient, operation: &Operation) -> Result<Option<ItemId>> {
     let (name, variables) = match operation {
+        Operation::AddExistingItem {
+            project_id,
+            content_id,
+        } => {
+            return project_items::add(client, project_id, content_id)
+                .await
+                .map(Some);
+        }
+        Operation::RemoveProjectItem {
+            project_id,
+            item_id,
+        } => {
+            project_items::remove(client, project_id, item_id).await?;
+
+            return Ok(None);
+        }
         Operation::ChangeSubIssue { parent, change } => {
             sub_issues::change(client, parent, change).await?;
 

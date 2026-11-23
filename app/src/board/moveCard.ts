@@ -62,7 +62,10 @@ export function applyIntent(board: Board, intent: Intent): Board {
       });
     }
 
+    case "add_existing":
+      return board;
     case "archive":
+    case "remove_from_project":
       if (from < 0) {
         return board;
       }

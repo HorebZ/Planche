@@ -9,10 +9,10 @@ use planche_core::auth::{self, AuthStatus, SavedAccount};
 use planche_core::cache::Cache;
 use planche_core::description::Descriptions;
 use planche_core::domain::{
-    Board, ContentId, Issue, IssueActivity, IssueDescription, IssueLoad, ProjectId, ProjectList,
-    ProjectMeta, RepositoryIssueFilter, RepositoryIssueOptions, RepositoryIssueShortcut,
-    RepositoryIssues, RepositoryIssuesLoad, RepositoryPage, RepositorySource, SelectedRepository,
-    User, UserId, ViewId,
+    Board, ContentId, Issue, IssueActivity, IssueDescription, IssueLoad, ProjectId,
+    ProjectItemChoice, ProjectList, ProjectMeta, RepositoryIssueFilter, RepositoryIssueOptions,
+    RepositoryIssueShortcut, RepositoryIssues, RepositoryIssuesLoad, RepositoryPage,
+    RepositorySource, SelectedRepository, User, UserId, ViewId,
 };
 use planche_core::error::Error;
 use planche_core::github::{GithubClient, ops};
@@ -897,6 +897,25 @@ pub async fn get_sub_issues(
         .read_for_account(
             &account,
             ops::sub_issues(&client, &account, &content, after.as_deref()),
+        )
+        .await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn find_project_items(
+    core: State<'_, Core>,
+    account: UserId,
+    repository: Option<String>,
+    query: String,
+) -> Result<Vec<ProjectItemChoice>> {
+    let client = core.client()?;
+
+    Ok(core
+        .descriptions
+        .read_for_account(
+            &account,
+            ops::find_project_items(&client, &account, repository.as_deref(), &query),
         )
         .await?)
 }

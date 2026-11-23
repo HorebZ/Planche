@@ -135,6 +135,7 @@ export const commands = {
 	outcome: PublicationOutcome | null,
 } | null>("issue_publication", { account, key, change }),
 	getSubIssues: (account: UserId, content: ContentId, after: string | null) => __TAURI_INVOKE<SubIssuePage>("get_sub_issues", { account, content, after }),
+	findProjectItems: (account: UserId, repository: string | null, query: string) => __TAURI_INVOKE<ProjectItemChoice[]>("find_project_items", { account, repository, query }),
 	resolveSubIssueCandidate: (account: UserId, url: string) => __TAURI_INVOKE<SubIssueCandidate>("resolve_sub_issue_candidate", { account, url }),
 	subIssueChangePending: (account: UserId, content: ContentId) => __TAURI_INVOKE<boolean>("sub_issue_change_pending", { account, content }),
 	/**  Who can be assigned in `repo`, an `owner/name`. */
@@ -325,7 +326,7 @@ to: OptionId | null; placement: Placement } | { type: "set_assignees"; project_i
  *  A new draft at the top of `column`. `item_id` is a temporary ID chosen by the client,
  *  for the card shown until GitHub creates the real item.
  */
-{ type: "create_draft"; project_id: ProjectId; item_id: ItemId; field_id: FieldId; column: OptionId | null; title: string } | { type: "update_draft"; project_id: ProjectId; item_id: ItemId; title: string; body: string };
+{ type: "create_draft"; project_id: ProjectId; item_id: ItemId; field_id: FieldId; column: OptionId | null; title: string } | { type: "update_draft"; project_id: ProjectId; item_id: ItemId; title: string; body: string } | { type: "remove_from_project"; project_id: ProjectId; item_id: ItemId } | { type: "add_existing"; project_id: ProjectId; item_id: ItemId; content_id: ContentId; status: ProjectItemStatus | null; linked_item_id?: ItemId | null };
 
 /**  Shared GitHub content, without a Project's fields, position or item ID. */
 export type Issue = {
@@ -418,6 +419,22 @@ export type Placement =
 
 /**  Node ID of a `ProjectV2`. */
 export type ProjectId = string;
+
+export type ProjectItemChoice = {
+	id: ContentId,
+	kind: ProjectItemKind,
+	repository: string,
+	number: number,
+	title: string,
+	url: string,
+};
+
+export type ProjectItemKind = "issue" | "pull_request";
+
+export type ProjectItemStatus = {
+	field_id: FieldId,
+	option_id: OptionId,
+};
 
 export type ProjectList = {
 	/**  The viewer first, then organizations by login. */

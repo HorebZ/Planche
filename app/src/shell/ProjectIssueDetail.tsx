@@ -14,6 +14,7 @@ import { notify } from "@/components/ui/toast";
 import { type Board, commands, type ViewId } from "@/ipc/bindings.types";
 import { errorMessage, projectQuery } from "@/ipc/queries";
 import { IssuePublication } from "./IssuePublication";
+import { RemoveFromProject } from "./ProjectMembership";
 import { IssueSubIssues } from "./SubIssues";
 
 type Props = Pick<
@@ -122,6 +123,19 @@ function ProjectDetail({ board, account, offline, viewId = null, contextNotice, 
           : undefined
       }
     >
+      {account &&
+        board &&
+        project.data?.can_update &&
+        card &&
+        !card.pending &&
+        (card.kind === "issue" || card.kind === "pull_request") && (
+          <RemoveFromProject
+            reference={`${card.repo} #${card.number}`}
+            project={board.project}
+            item={card.item_id}
+            onRun={actions.run}
+          />
+        )}
       {account && board && card && (
         <IssuePublication
           account={account}

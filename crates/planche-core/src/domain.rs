@@ -457,6 +457,23 @@ impl ItemContent {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ProjectItemKind {
+    Issue,
+    PullRequest,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+pub struct ProjectItemChoice {
+    pub id: ContentId,
+    pub kind: ProjectItemKind,
+    pub repository: String,
+    pub number: u32,
+    pub title: String,
+    pub url: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct Board {
     pub project: BoardProject,

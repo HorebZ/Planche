@@ -69,7 +69,7 @@ pub async fn sub_issue_candidate(
     account: &UserId,
     url: &str,
 ) -> Result<SubIssueCandidate> {
-    let url = parse_issue_url(url)?;
+    let url = parse_issue_url(url, false)?;
     let data = client
         .query::<wire::IssueData>(
             DOCUMENT,

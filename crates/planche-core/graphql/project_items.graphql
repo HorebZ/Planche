@@ -1,0 +1,45 @@
+fragment ProjectItemChoice on Node {
+  __typename
+  ... on Issue {
+    id title number url
+    repository { nameWithOwner }
+  }
+  ... on PullRequest {
+    id title number url
+    repository { nameWithOwner }
+  }
+}
+
+query ProjectItemByUrl($url: URI!) {
+  viewer { id }
+  node: resource(url: $url) { ...ProjectItemChoice }
+}
+
+query ProjectItemByNumber($owner: String!, $repository: String!, $number: Int!) {
+  viewer { id }
+  repository(owner: $owner, name: $repository) {
+    node: issueOrPullRequest(number: $number) { ...ProjectItemChoice }
+  }
+}
+
+query SearchProjectItems($issues: String!, $pullRequests: String!) {
+  viewer { id }
+  issues: search(query: $issues, type: ISSUE, first: 15) {
+    nodes { ... on Node { ...ProjectItemChoice } }
+  }
+  pullRequests: search(query: $pullRequests, type: ISSUE, first: 15) {
+    nodes { ... on Node { ...ProjectItemChoice } }
+  }
+}
+
+mutation AddProjectItem($projectId: ID!, $contentId: ID!) {
+  addProjectV2ItemById(input: { projectId: $projectId, contentId: $contentId }) {
+    item { id isArchived project { id } }
+  }
+}
+
+mutation RemoveProjectItem($projectId: ID!, $itemId: ID!) {
+  deleteProjectV2Item(input: { projectId: $projectId, itemId: $itemId }) {
+    deletedItemId
+  }
+}

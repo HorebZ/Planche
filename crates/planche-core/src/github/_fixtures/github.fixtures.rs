@@ -18,6 +18,7 @@ pub(crate) struct State {
     pub(crate) items: Vec<Item>,
     pub(crate) fail_page: Option<u32>,
     pub(crate) fail_mutations: bool,
+    pub(crate) fail_project_status: bool,
     /// False makes GitHub read stale right after a mutation.
     pub(crate) apply_mutations: bool,
     pub(crate) executed: Vec<Operation>,
@@ -40,6 +41,7 @@ impl FakeGithub {
             items,
             fail_page: None,
             fail_mutations: false,
+            fail_project_status: false,
             apply_mutations: true,
             executed: Vec::new(),
             fetches: 0,
@@ -75,6 +77,32 @@ impl FakeGithub {
         let index = |items: &[Item], id: &ItemId| items.iter().position(|i| &i.id == id).unwrap();
 
         match operation {
+            Operation::AddExistingItem {
+                project_id,
+                content_id,
+            } => {
+                assert_eq!(&state.meta.id, project_id);
+                let index = state.items.iter().position(|item| matches!(&item.content,
+                    ItemContent::Issue { id, .. } | ItemContent::PullRequest { id, .. } if id == content_id
+                )).unwrap_or_else(|| {
+                    let mut new = state.items.iter().find(|item| matches!(item.content, ItemContent::Issue { .. })).unwrap().clone();
+                    let ItemContent::Issue { id, .. } = &mut new.content else { unreachable!() };
+                    *id = content_id.clone();
+                    new.id = ItemId(format!("PVTI_linked_{content_id}"));
+                    new.single_selects.clear();
+                    state.items.push(new);
+                    state.items.len() - 1
+                });
+                let item = &mut state.items[index];
+                item.archived = false;
+            }
+            Operation::RemoveProjectItem {
+                project_id,
+                item_id,
+            } => {
+                assert_eq!(&state.meta.id, project_id);
+                state.items.retain(|item| &item.id != item_id);
+            }
             Operation::ChangeSubIssue { .. } => {
                 panic!("sub-issue relations are unavailable in this remote")
             }
@@ -186,12 +214,23 @@ impl Remote for FakeGithub {
 
             s.executed.push(operation.clone());
 
+            if matches!(operation, Operation::SetSingleSelect { .. })
+                && std::mem::take(&mut s.fail_project_status)
+            {
+                return Err(Error::Network("lost connection".into()));
+            }
+
             if s.apply_mutations {
                 Self::server_apply(s, operation);
             }
 
-            Ok(matches!(operation, Operation::AddDraftIssue { .. })
-                .then(|| s.items.last().unwrap().id.clone()))
+            Ok(match operation {
+                Operation::AddDraftIssue { .. } => s.items.last().map(|item| item.id.clone()),
+                Operation::AddExistingItem { content_id, .. } => s.items.iter().find(|item| {
+                    matches!(&item.content, ItemContent::Issue { id, .. } | ItemContent::PullRequest { id, .. } if id == content_id)
+                }).map(|item| item.id.clone()),
+                _ => None,
+            })
         }))
     }
 

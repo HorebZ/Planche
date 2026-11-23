@@ -330,7 +330,7 @@ async fn move_card(
             println!("Moved \"{}\" to {column_name}{where_}", card.title());
         }
         (Some(Sent::Failed(_, error)), _) => {
-            eprintln!("mutation failed, rolled back: {error}");
+            eprintln!("mutation failed: {error}");
 
             return Err(Failure::Exit(exit_code(&error)));
         }
@@ -437,7 +437,7 @@ async fn sync_project(
             }
             SyncEvent::MutationFailed { mutation, error } => {
                 println!(
-                    "{} mutation failed, rolled back: {} ({error})",
+                    "{} mutation failed: {} ({error})",
                     clock(),
                     describe(&mutation.intent)
                 );
@@ -452,7 +452,7 @@ fn log_sent(cache: &Cache, project: &ProjectId, sent: Vec<Sent>) {
         match sent {
             Sent::Ok(m) => println!("mutation ok: {}", describe(cache, project, &m.intent)),
             Sent::Failed(m, error) => println!(
-                "mutation failed, rolled back: {} ({error})",
+                "mutation failed: {} ({error})",
                 describe(cache, project, &m.intent)
             ),
         }

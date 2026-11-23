@@ -266,13 +266,38 @@ pub async fn flush<R: Remote>(
     project: &ProjectId,
     mut sent: impl FnMut(Sent),
 ) -> Result<()> {
-    while let Some(mutation) = cache.claim_next(project)? {
+    while let Some(mut mutation) = cache.claim_next(project)? {
         let board = cache.board(project, None)?;
+        let result = send(remote, &mutation.intent, board.as_ref()).await;
+        let result = if matches!(
+            mutation.intent,
+            Intent::AddExisting {
+                linked_item_id: Some(_),
+                ..
+            }
+        ) {
+            result.map_err(|error| Error::ProjectItemStatus(Box::new(error)))
+        } else {
+            result
+        };
 
-        match send(remote, &mutation.intent, board.as_ref()).await {
+        match result {
             Ok(created) => {
                 if fault("hang_before_ack") {
                     std::future::pending::<()>().await;
+                }
+
+                if let Intent::AddExisting {
+                    status: Some(_),
+                    linked_item_id,
+                    ..
+                } = &mut mutation.intent
+                    && linked_item_id.is_none()
+                    && let Some(item) = &created
+                {
+                    *linked_item_id = Some(item.clone());
+                    cache.continue_after_link(&mutation)?;
+                    continue;
                 }
 
                 cache.ack(mutation.seq)?;
@@ -627,6 +652,12 @@ struct Engine<R> {
     last_success: Option<f64>,
 }
 
+enum Flushed {
+    Empty,
+    Sent,
+    Membership,
+}
+
 impl<R: Remote> Engine<R> {
     async fn run(mut self, mut commands: mpsc::Receiver<SyncCommand>) {
         if let Err(error) = self.cache.reset_in_flight() {
@@ -652,7 +683,8 @@ impl<R: Remote> Engine<R> {
                         }
                     }
                     Some(SyncCommand::Flush) => match self.flush().await {
-                        Ok(true) => {
+                        Ok(Flushed::Membership) => self.cycle().await,
+                        Ok(Flushed::Sent) => {
                             // Something went through, so GitHub is reachable again.
                             if self.failures > 0 {
                                 self.failures = 0;
@@ -660,7 +692,7 @@ impl<R: Remote> Engine<R> {
                             }
                             self.publish(SyncState::Idle, None);
                         }
-                        Ok(false) => self.republish(),
+                        Ok(Flushed::Empty) => self.republish(),
                         Err(error) => self.failed(error),
                     },
                     Some(SyncCommand::Configure(prefs)) => {
@@ -683,8 +715,9 @@ impl<R: Remote> Engine<R> {
                     } else if self.failures == 0 {
                         // Sends what another process queued, such as `planche move` offline.
                         match self.flush().await {
-                            Ok(true) => self.publish(SyncState::Idle, None),
-                            Ok(false) => {}
+                            Ok(Flushed::Membership) => self.cycle().await,
+                            Ok(Flushed::Sent) => self.publish(SyncState::Idle, None),
+                            Ok(Flushed::Empty) => {}
                             Err(error) => self.failed(error),
                         }
                     }
@@ -768,21 +801,29 @@ impl<R: Remote> Engine<R> {
         }
     }
 
-    /// Sends the queue. `Ok(true)` when it sent or dropped at least one row.
-    async fn flush(&mut self) -> Result<bool> {
+    async fn flush(&mut self) -> Result<Flushed> {
         let Some(project) = self
             .cache
             .project_id(&self.config.owner, self.config.number)?
         else {
-            return Ok(false);
+            return Ok(Flushed::Empty);
         };
 
         let events = self.events.clone();
-        let mut any = false;
+        let mut result = Flushed::Empty;
 
         flush(&mut self.cache, &self.remote, &project, |sent| {
-            any = true;
-
+            let intent = match &sent {
+                Sent::Ok(mutation) | Sent::Failed(mutation, _) => &mutation.intent,
+            };
+            if matches!(
+                intent,
+                Intent::AddExisting { .. } | Intent::RemoveFromProject { .. }
+            ) {
+                result = Flushed::Membership;
+            } else if matches!(result, Flushed::Empty) {
+                result = Flushed::Sent;
+            }
             let _ = events.send(match sent {
                 Sent::Ok(mutation) => SyncEvent::MutationOk(mutation),
                 Sent::Failed(mutation, error) => SyncEvent::MutationFailed {
@@ -793,7 +834,7 @@ impl<R: Remote> Engine<R> {
         })
         .await?;
 
-        Ok(any)
+        Ok(result)
     }
 
     /// Retries with an exponential backoff from 2 s to 60 s, or after `retry-after`.
@@ -801,13 +842,17 @@ impl<R: Remote> Engine<R> {
         self.failures += 1;
 
         let backoff = Duration::from_secs(1 << self.failures.min(6)).min(MAX_BACKOFF);
-        let (retry_in, state) = match &error {
+        let cause = match &error {
+            Error::ProjectItemStatus(cause) => cause.as_ref(),
+            error => error,
+        };
+        let (retry_in, state) = match cause {
             Error::RateLimited { retry_after_secs } => (
                 backoff.max(Duration::from_secs(*retry_after_secs)),
                 SyncState::RateLimited,
             ),
             Error::Network(_) => (backoff, SyncState::Offline),
-            error => (
+            _ => (
                 backoff,
                 SyncState::Error {
                     message: error.to_string(),

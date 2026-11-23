@@ -5,6 +5,7 @@ import { ControlsSection } from "./sections/controls";
 import { IssuePublicationSection } from "./sections/issue-publication";
 import { MarkdownEditorSection } from "./sections/markdown-editor";
 import { OverlaysSection } from "./sections/overlays";
+import { ProjectMembershipPreview } from "./sections/project-membership";
 import { ShellSection } from "./sections/shell";
 import { SubIssuesPreview } from "./sections/sub-issues";
 import { TokensSection } from "./sections/tokens";
@@ -18,6 +19,7 @@ const sections = [
   { id: "overlays", Component: OverlaysSection },
   { id: "issue-publication", Component: IssuePublicationSection },
   { id: "sub-issues", Component: SubIssuesPreview },
+  { id: "project-membership", Component: ProjectMembershipPreview },
   { id: "markdown-editor", Component: MarkdownEditorSection },
   { id: "board", Component: BoardSection },
   { id: "shell", Component: ShellSection },

@@ -14,6 +14,7 @@ import type {
   IssueActivity,
   IssueDescription,
   IssueIntent,
+  ProjectItemChoice,
   ProjectList,
   ProjectMeta,
   PublicationChange,
@@ -27,6 +28,7 @@ import type {
   SyncPrefs,
 } from "../bindings.types";
 import { issueActivity } from "./activity.fixtures";
+import { pullRequest } from "./card.fixtures";
 import { issueDescription, MARKDOWN_BODY } from "./description.fixtures";
 import { issueRecord } from "./issue.fixtures";
 import { repository } from "./repository.fixtures";
@@ -181,6 +183,13 @@ export function installMockBackend(scenario: Scenario) {
   let dispatchSeq = 0;
   const comments = new Map<string, CommentSubmission[]>();
   const publications = new Map<string, PublicationReceipt>();
+  const externalPullRequest = pullRequest({
+    id: "PR_910",
+    item_id: "PVTI_910",
+    number: 910,
+    title: "Review the installation guide",
+    url: "https://github.com/HorebZ/Planche/pull/910",
+  });
   const references = [
     relatedIssue(223, "Column counter ignores filtered cards"),
     relatedIssue(802, "Finish documentation"),
@@ -520,37 +529,86 @@ export function installMockBackend(scenario: Scenario) {
     open_project: () => null,
     current_project: () =>
       onboarding(scenario) || scenario.startsWith("projects-") ? null : PROJECT,
-    get_project: (args): ProjectMeta => ({
-      id: String(args.projectId),
-      number: 1,
-      title: boards.get(String(args.projectId))?.project.title ?? "Planche — v1.2",
-      url: "",
-      owner: "planche",
-      owner_is_org: true,
-      can_update: scenario !== "readonly-project",
-      updated_at: "",
-      fields: [],
-      views: [
-        {
-          id: "PVTV_1",
-          number: 1,
-          name: "Board",
-          layout: "Board",
-          filter: null,
-          group_by: null,
-          manual_order: true,
-        },
-        {
-          id: "PVTV_2",
-          number: 2,
-          name: "Planning",
-          layout: "Board",
-          filter: null,
-          group_by: null,
-          manual_order: true,
-        },
-      ],
-    }),
+    get_project: (args): ProjectMeta => {
+      const source = boards.get(String(args.projectId)) ?? board;
+      return {
+        id: String(args.projectId),
+        number: 1,
+        title: boards.get(String(args.projectId))?.project.title ?? "Planche — v1.2",
+        url: "",
+        owner: "planche",
+        owner_is_org: true,
+        can_update: scenario !== "readonly-project",
+        updated_at: "",
+        fields: source
+          ? [
+              {
+                id: source.field.id,
+                name: source.field.name,
+                data_type: "SINGLE_SELECT",
+                options: source.columns.flatMap((column) =>
+                  column.option_id
+                    ? [{ id: column.option_id, name: column.name, color: column.color ?? "GRAY" }]
+                    : [],
+                ),
+              },
+            ]
+          : [],
+        views: [
+          {
+            id: "PVTV_1",
+            number: 1,
+            name: "Board",
+            layout: "Board",
+            filter: null,
+            group_by: null,
+            manual_order: true,
+          },
+          {
+            id: "PVTV_2",
+            number: 2,
+            name: "Planning",
+            layout: "Board",
+            filter: null,
+            group_by: null,
+            manual_order: true,
+          },
+        ],
+      };
+    },
+    find_project_items: (args): ProjectItemChoice[] => {
+      const query = String(args.query ?? "").toLowerCase();
+      const candidates = [
+        ...(board?.columns.flatMap((column) => column.cards) ?? []),
+        externalPullRequest,
+      ];
+
+      return candidates.flatMap((candidate) => {
+        if (candidate.kind !== "issue" && candidate.kind !== "pull_request") {
+          return [];
+        }
+        const number = query.match(/^#?(\d+)$/)?.[1];
+        const matches = args.repository
+          ? candidate.repo.toLowerCase() === String(args.repository).toLowerCase() &&
+            (number
+              ? candidate.number === Number(number)
+              : candidate.title.toLowerCase().includes(query))
+          : candidate.url.toLowerCase() === query;
+
+        return matches
+          ? [
+              {
+                id: candidate.id,
+                kind: candidate.kind,
+                title: candidate.title,
+                repository: candidate.repo,
+                url: candidate.url,
+                number: candidate.number,
+              },
+            ]
+          : [];
+      });
+    },
     get_board: (args) => {
       if (boardError) {
         throw { kind: "Cache", message: "Could not read the local cache" } satisfies AppError;
@@ -926,6 +984,30 @@ export function installMockBackend(scenario: Scenario) {
                   : before,
               );
               await emit("mutation-failed", { intent, message: "PLANCHE_FAULT=fail_mutations" });
+            } else if (intent.type === "add_existing") {
+              const next = structuredClone(boards.get(intent.project_id) ?? board ?? before);
+              let card = next.columns
+                .flatMap((column) => column.cards)
+                .find((card) => "id" in card && card.id === intent.content_id);
+              if (!card && intent.content_id === externalPullRequest.id) {
+                card = {
+                  ...externalPullRequest,
+                  position: next.columns.reduce((count, column) => count + column.cards.length, 0),
+                };
+                next.columns[0].cards.push(card);
+              }
+              save(
+                card && intent.status
+                  ? applyIntent(next, {
+                      type: "move_card",
+                      project_id: intent.project_id,
+                      item_id: card.item_id,
+                      field_id: intent.status.field_id,
+                      to: intent.status.option_id,
+                      placement: "keep",
+                    })
+                  : next,
+              );
             } else {
               save(pending(boards.get(intent.project_id) ?? board ?? before, false));
             }
