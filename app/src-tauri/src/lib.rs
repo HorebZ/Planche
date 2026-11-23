@@ -63,6 +63,8 @@ fn builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::sub_issue_change_pending,
             commands::issue_deletion_pending,
             commands::issue_status_mappings,
+            commands::project_issue_priority,
+            commands::organization_issue_priority,
             commands::issue_state_pending,
             commands::cached_issue_labels,
             commands::refresh_issue_label_catalog,

@@ -140,6 +140,18 @@ export const commands = {
 	subIssueChangePending: (account: UserId, content: ContentId) => __TAURI_INVOKE<boolean>("sub_issue_change_pending", { account, content }),
 	issueDeletionPending: (account: UserId, content: ContentId) => __TAURI_INVOKE<boolean>("issue_deletion_pending", { account, content }),
 	issueStatusMappings: (account: UserId, project: ProjectId, change: IssueStatusMapping[] | null) => __TAURI_INVOKE<IssueStatusMapping[]>("issue_status_mappings", { account, project, change }),
+	projectIssuePriority: (account: UserId, project: ProjectId, item: ItemId) => __TAURI_INVOKE<{
+	owner: string,
+	can_update: boolean,
+	pending: boolean,
+	fields: PriorityField[],
+} | null>("project_issue_priority", { account, project, item }),
+	organizationIssuePriority: (account: UserId, content: ContentId) => __TAURI_INVOKE<{
+	owner: string,
+	can_update: boolean,
+	pending: boolean,
+	fields: PriorityField[],
+} | null>("organization_issue_priority", { account, content }),
 	issueStatePending: (account: UserId, content: ContentId) => __TAURI_INVOKE<boolean>("issue_state_pending", { account, content }),
 	cachedIssueLabels: (account: UserId, content: ContentId) => __TAURI_INVOKE<CachedIssueLabels>("cached_issue_labels", { account, content }),
 	refreshIssueLabelCatalog: (account: UserId, content: ContentId) => __TAURI_INVOKE<IssueLabelCatalog>("refresh_issue_label_catalog", { account, content }),
@@ -315,6 +327,7 @@ export type DispatchOutcome = { type: "accepted"; seq: number } | { type: "rejec
 export type ErrorKind = "Auth" | "Network" | "RateLimited" | "NotFound" | "GitHub" | "Cache" | "Invalid";
 
 export type Field = {
+	is_issue_field?: boolean | null,
 	id: FieldId,
 	name: string,
 	/**  GitHub's `ProjectV2FieldType`, such as `SINGLE_SELECT` or `TITLE`. */
@@ -336,7 +349,7 @@ to: OptionId | null; placement: Placement } | { type: "set_assignees"; project_i
  *  A new draft at the top of `column`. `item_id` is a temporary ID chosen by the client,
  *  for the card shown until GitHub creates the real item.
  */
-{ type: "create_draft"; project_id: ProjectId; item_id: ItemId; field_id: FieldId; column: OptionId | null; title: string } | { type: "update_draft"; project_id: ProjectId; item_id: ItemId; title: string; body: string } | { type: "remove_from_project"; project_id: ProjectId; item_id: ItemId } | { type: "add_existing"; project_id: ProjectId; item_id: ItemId; content_id: ContentId; status: ProjectItemStatus | null; linked_item_id?: ItemId | null };
+{ type: "create_draft"; project_id: ProjectId; item_id: ItemId; field_id: FieldId; column: OptionId | null; title: string } | { type: "update_draft"; project_id: ProjectId; item_id: ItemId; title: string; body: string } | { type: "remove_from_project"; project_id: ProjectId; item_id: ItemId } | { type: "add_existing"; project_id: ProjectId; item_id: ItemId; content_id: ContentId; status: ProjectItemStatus | null; linked_item_id?: ItemId | null } | { type: "set_project_priority"; project_id: ProjectId; item_id: ItemId; field_id: FieldId; to: OptionId | null };
 
 /**  Shared GitHub content, without a Project's fields, position or item ID. */
 export type Issue = {
@@ -384,7 +397,7 @@ export type IssueDescription = {
 	error: string | null,
 };
 
-export type IssueIntent = { type: "edit_labels"; content_id: ContentId; add: Label[]; remove: string[] } | { type: "set_state"; content_id: ContentId; target: IssueStateTarget } | { type: "update_body"; content_id: ContentId; body: string } | { type: "add_comment"; content_id: ContentId; request_id: string; body: string } | { type: "set_assignees"; content_id: ContentId; add: User[]; remove: User[] } | { type: "publish"; content_id: ContentId; action: Publication } | { type: "change_sub_issue"; content_id: ContentId; change: SubIssueChange } | { type: "delete_issue"; content_id: ContentId; confirmation: IssueDeletionConfirmation; probe?: IssueDeletionProbe | null };
+export type IssueIntent = { type: "set_organization_priority"; content_id: ContentId; field_id: FieldId; to: OptionId | null } | { type: "edit_labels"; content_id: ContentId; add: Label[]; remove: string[] } | { type: "set_state"; content_id: ContentId; target: IssueStateTarget } | { type: "update_body"; content_id: ContentId; body: string } | { type: "add_comment"; content_id: ContentId; request_id: string; body: string } | { type: "set_assignees"; content_id: ContentId; add: User[]; remove: User[] } | { type: "publish"; content_id: ContentId; action: Publication } | { type: "change_sub_issue"; content_id: ContentId; change: SubIssueChange } | { type: "delete_issue"; content_id: ContentId; confirmation: IssueDeletionConfirmation; probe?: IssueDeletionProbe | null };
 
 export type IssueLabelCatalog = { status: "ready"; labels: Label[] } | { status: "read_only" } | { status: "unavailable" };
 
@@ -454,6 +467,20 @@ export type OwnerProjects = {
 export type Placement = 
 /**  Leaves the card's position in the project unchanged. */
 "keep" | "top" | { after: ItemId };
+
+export type PriorityField = {
+	id: FieldId,
+	name: string,
+	options: SelectOption[],
+	selected: OptionId | null,
+};
+
+export type PrioritySource = {
+	owner: string,
+	can_update: boolean,
+	pending: boolean,
+	fields: PriorityField[],
+};
 
 /**  Node ID of a `ProjectV2`. */
 export type ProjectId = string;

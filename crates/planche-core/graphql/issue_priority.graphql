@@ -1,0 +1,33 @@
+query OrganizationIssuePriority($id: ID!, $fieldsAfter: String, $valuesAfter: String, $fields: Boolean!, $values: Boolean!) {
+  viewer { id }
+  node(id: $id) {
+    __typename
+    ... on Issue {
+      id viewerCanUpdateMetadata
+      repository {
+        owner { __typename id login }
+        issueFields(first: 100, after: $fieldsAfter) @include(if: $fields) {
+          nodes {
+            ... on IssueFieldSingleSelect { id name options { id name color } }
+          }
+          pageInfo { hasNextPage endCursor }
+        }
+      }
+      issueFieldValues(first: 100, after: $valuesAfter) @include(if: $values) {
+        nodes {
+          ... on IssueFieldSingleSelectValue {
+            optionId
+            field { ... on IssueFieldSingleSelect { id } }
+          }
+        }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }
+}
+
+mutation SetOrganizationIssuePriority($id: ID!, $field: IssueFieldCreateOrUpdateInput!) {
+  setIssueFieldValue(input: { issueId: $id, issueFields: [$field] }) {
+    issue { id }
+  }
+}

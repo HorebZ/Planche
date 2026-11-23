@@ -2950,5 +2950,209 @@
    "pending_count": 0,
    "synced_at": null
   }
+ },
+ {
+  "name": "Project priority in its grouped view keeps project order",
+  "board": {
+   "project": {
+    "id": "PVT_1",
+    "number": 2,
+    "title": "Planche",
+    "url": "https://github.com/users/HorebZ/projects/2"
+   },
+   "view": {
+    "number": 2,
+    "name": "Board",
+    "manual_order": true
+   },
+   "field": {
+    "id": "PVTSSF_priority",
+    "name": "Priority"
+   },
+   "columns": [
+    {
+     "option_id": "todo",
+     "name": "Low",
+     "color": "GRAY",
+     "cards": [
+      {
+       "item_id": "PVTI_A",
+       "position": 0,
+       "kind": "draft",
+       "id": "DI_A",
+       "title": "Card A",
+       "assignees": [],
+       "pending": false,
+       "updated_by_sync": false
+      },
+      {
+       "item_id": "PVTI_B",
+       "position": 1,
+       "kind": "draft",
+       "id": "DI_B",
+       "title": "Card B",
+       "assignees": [],
+       "pending": false,
+       "updated_by_sync": false
+      },
+      {
+       "item_id": "PVTI_C",
+       "position": 2,
+       "kind": "issue",
+       "id": "I_C",
+       "title": "Card C",
+       "assignees": [],
+       "pending": false,
+       "updated_by_sync": false,
+       "number": 66,
+       "url": "https://github.com/HorebZ/Planche/issues/66",
+       "repo": "HorebZ/Planche",
+       "state": "open",
+       "labels": []
+      }
+     ]
+    },
+    {
+     "option_id": "progress",
+     "name": "High",
+     "color": "YELLOW",
+     "cards": [
+      {
+       "item_id": "PVTI_D",
+       "position": 3,
+       "kind": "draft",
+       "id": "DI_D",
+       "title": "Card D",
+       "assignees": [],
+       "pending": false,
+       "updated_by_sync": false
+      }
+     ]
+    },
+    {
+     "option_id": "done",
+     "name": "Urgent",
+     "color": "GREEN",
+     "cards": [
+      {
+       "item_id": "PVTI_E",
+       "position": 4,
+       "kind": "draft",
+       "id": "DI_E",
+       "title": "Card E",
+       "assignees": [],
+       "pending": false,
+       "updated_by_sync": false
+      }
+     ]
+    }
+   ],
+   "pending_count": 0,
+   "synced_at": null
+  },
+  "intent": {
+   "type": "set_project_priority",
+   "project_id": "PVT_1",
+   "item_id": "PVTI_C",
+   "field_id": "PVTSSF_priority",
+   "to": "progress"
+  },
+  "expected": {
+   "project": {
+    "id": "PVT_1",
+    "number": 2,
+    "title": "Planche",
+    "url": "https://github.com/users/HorebZ/projects/2"
+   },
+   "view": {
+    "number": 2,
+    "name": "Board",
+    "manual_order": true
+   },
+   "field": {
+    "id": "PVTSSF_priority",
+    "name": "Priority"
+   },
+   "columns": [
+    {
+     "option_id": "todo",
+     "name": "Low",
+     "color": "GRAY",
+     "cards": [
+      {
+       "item_id": "PVTI_A",
+       "position": 0,
+       "kind": "draft",
+       "id": "DI_A",
+       "title": "Card A",
+       "assignees": [],
+       "pending": false,
+       "updated_by_sync": false
+      },
+      {
+       "item_id": "PVTI_B",
+       "position": 1,
+       "kind": "draft",
+       "id": "DI_B",
+       "title": "Card B",
+       "assignees": [],
+       "pending": false,
+       "updated_by_sync": false
+      }
+     ]
+    },
+    {
+     "option_id": "progress",
+     "name": "High",
+     "color": "YELLOW",
+     "cards": [
+      {
+       "item_id": "PVTI_C",
+       "position": 2,
+       "kind": "issue",
+       "id": "I_C",
+       "title": "Card C",
+       "assignees": [],
+       "pending": false,
+       "updated_by_sync": false,
+       "number": 66,
+       "url": "https://github.com/HorebZ/Planche/issues/66",
+       "repo": "HorebZ/Planche",
+       "state": "open",
+       "labels": []
+      },
+      {
+       "item_id": "PVTI_D",
+       "position": 3,
+       "kind": "draft",
+       "id": "DI_D",
+       "title": "Card D",
+       "assignees": [],
+       "pending": false,
+       "updated_by_sync": false
+      }
+     ]
+    },
+    {
+     "option_id": "done",
+     "name": "Urgent",
+     "color": "GREEN",
+     "cards": [
+      {
+       "item_id": "PVTI_E",
+       "position": 4,
+       "kind": "draft",
+       "id": "DI_E",
+       "title": "Card E",
+       "assignees": [],
+       "pending": false,
+       "updated_by_sync": false
+      }
+     ]
+    }
+   ],
+   "pending_count": 0,
+   "synced_at": null
+  }
  }
 ]

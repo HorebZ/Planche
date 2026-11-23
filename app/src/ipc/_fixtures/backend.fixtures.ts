@@ -17,6 +17,7 @@ import type {
   IssueStateTarget,
   IssueStatusMapping,
   Label,
+  PrioritySource,
   ProjectItemChoice,
   ProjectList,
   ProjectMeta,
@@ -254,6 +255,9 @@ export function installMockBackend(scenario: Scenario) {
     ...current.filter((label) => !label.id || !remove.includes(label.id)),
     ...add.filter((label) => !current.some((old) => old.id === label.id)),
   ];
+  const projectPriorities = new Map<string, string | null>();
+  const organizationPriorities = new Map<string, string | null>();
+  const pendingPriorities = new Set<string>();
   const pendingStates = new Set<string>();
   const mappings = new Map<string, IssueStatusMapping[]>();
   const changeState = (content: string, target: IssueStateTarget) => {
@@ -730,6 +734,49 @@ export function installMockBackend(scenario: Scenario) {
       };
     },
     sub_issue_change_pending: (args) => subIssuePending.has(String(args.content)),
+    project_issue_priority: (args): PrioritySource => {
+      const key = `${args.project}:${args.item}`;
+      return {
+        owner: (boards.get(String(args.project)) ?? board)?.project.title ?? "Planche",
+        can_update: scenario !== "readonly-project",
+        pending: pendingPriorities.has(key),
+        fields: [
+          {
+            id: "F_project_priority",
+            name: "Release priority",
+            selected: projectPriorities.get(key) ?? (projectPriorities.has(key) ? null : "P1"),
+            options: [
+              { id: "P1", name: "P1", color: "RED" },
+              { id: "P2", name: "P2", color: "BLUE" },
+            ],
+          },
+        ],
+      };
+    },
+    organization_issue_priority: (args): PrioritySource | null => {
+      if (scenario !== "priority") {
+        return null;
+      }
+      const content = String(args.content);
+      return {
+        owner: "planche",
+        can_update: content !== "I_223",
+        pending: pendingPriorities.has(content),
+        fields: [
+          {
+            id: "F_org_priority",
+            name: "Team priority",
+            selected: organizationPriorities.has(content)
+              ? (organizationPriorities.get(content) ?? null)
+              : "low",
+            options: [
+              { id: "high", name: "High", color: "RED" },
+              { id: "low", name: "Low", color: "BLUE" },
+            ],
+          },
+        ],
+      };
+    },
     cached_issue_labels: (args) => ({
       catalog: labelCatalog,
       pending: pendingLabels.has(String(args.content)),
@@ -831,6 +878,16 @@ export function installMockBackend(scenario: Scenario) {
     },
     dispatch_issue_intent: (args) => {
       const intent = args.intent as IssueIntent;
+      if (intent.type === "set_organization_priority") {
+        const content = intent.content_id;
+        pendingPriorities.add(content);
+        setTimeout(() => {
+          organizationPriorities.set(content, intent.to);
+          pendingPriorities.delete(content);
+          void emit("issue-changed", { account: args.account, content });
+        }, 250);
+        return { type: "accepted", seq: ++dispatchSeq };
+      }
       if (intent.type === "edit_labels") {
         const { content_id: content, add, remove } = intent;
         pendingLabels.add(content);
@@ -1079,6 +1136,16 @@ export function installMockBackend(scenario: Scenario) {
     // Queue locally before sending in the background.
     dispatch_intent: (args) => {
       const intent = args.intent as Intent;
+      if (intent.type === "set_project_priority") {
+        const key = `${intent.project_id}:${intent.item_id}`;
+        pendingPriorities.add(key);
+        setTimeout(() => {
+          projectPriorities.set(key, intent.to);
+          pendingPriorities.delete(key);
+          void changed(intent.project_id);
+        }, 250);
+        return { type: "accepted", seq: ++dispatchSeq };
+      }
       const before = boards.get(intent.project_id) ?? board;
       const save = (value: Board) => {
         if (boards.has(intent.project_id)) {

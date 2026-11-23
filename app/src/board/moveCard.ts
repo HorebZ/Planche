@@ -14,6 +14,13 @@ export function applyIntent(board: Board, intent: Intent): Board {
   );
 
   switch (intent.type) {
+    case "set_project_priority":
+      return intent.field_id === board.field.id &&
+        board.columns[from]?.cards.some(
+          (card) => card.item_id === intent.item_id && card.kind === "issue",
+        )
+        ? applyIntent(board, { ...intent, type: "move_card", placement: "keep" })
+        : board;
     case "move_card": {
       if (from < 0) {
         return board;

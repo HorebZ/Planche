@@ -7,6 +7,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("{0}")]
+    IssuePriority(String),
+    #[error("{0}")]
     IssueLabels(String),
     #[error("{0}")]
     IssueState(String),

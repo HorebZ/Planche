@@ -679,10 +679,17 @@ pub use issue_state::{issue_state, mapped_project_status, set_issue_state};
 
 #[path = "issue_labels.rs"]
 mod issue_labels;
+#[path = "issue_priority.rs"]
+mod issue_priority;
 pub use issue_labels::issue_labels;
+pub use issue_priority::organization_priority;
 
 pub async fn execute(client: &GithubClient, operation: &Operation) -> Result<Option<ItemId>> {
     let (name, variables) = match operation {
+        Operation::SetOrganizationPriority { content, field, to } => {
+            issue_priority::set(client, content, field, to.as_ref()).await?;
+            return Ok(None);
+        }
         Operation::ChangeIssueLabels {
             content,
             add,
@@ -884,6 +891,7 @@ fn meta_from_wire(p: wire::Project) -> Result<ProjectMeta> {
             .into_iter()
             .flatten()
             .map(|f| Field {
+                is_issue_field: f.is_issue_field,
                 id: FieldId(f.id),
                 name: f.name,
                 data_type: f.data_type,

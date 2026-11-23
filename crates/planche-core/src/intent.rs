@@ -66,6 +66,12 @@ pub enum Intent {
         #[serde(default)]
         linked_item_id: Option<ItemId>,
     },
+    SetProjectPriority {
+        project_id: ProjectId,
+        item_id: ItemId,
+        field_id: FieldId,
+        to: Option<OptionId>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -86,6 +92,11 @@ pub enum Placement {
 /// One GitHub mutation, named after its operation in `graphql/mutations.graphql`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Operation {
+    SetOrganizationPriority {
+        content: ContentId,
+        field: FieldId,
+        to: Option<OptionId>,
+    },
     ChangeIssueLabels {
         content: ContentId,
         add: bool,
@@ -193,7 +204,8 @@ impl Intent {
 
     pub fn project_id(&self) -> &ProjectId {
         match self {
-            Self::MoveCard { project_id, .. }
+            Self::SetProjectPriority { project_id, .. }
+            | Self::MoveCard { project_id, .. }
             | Self::SetAssignees { project_id, .. }
             | Self::Archive { project_id, .. }
             | Self::RemoveFromProject { project_id, .. }
@@ -206,7 +218,8 @@ impl Intent {
 
     pub fn item_id(&self) -> &ItemId {
         match self {
-            Self::MoveCard { item_id, .. }
+            Self::SetProjectPriority { item_id, .. }
+            | Self::MoveCard { item_id, .. }
             | Self::SetAssignees { item_id, .. }
             | Self::Archive { item_id, .. }
             | Self::RemoveFromProject { item_id, .. }
@@ -226,6 +239,35 @@ pub fn apply(mut board: Board, intent: &Intent) -> Board {
     }
 
     match intent {
+        Intent::SetProjectPriority {
+            project_id,
+            item_id,
+            field_id,
+            to,
+        } => {
+            if *field_id != board.field.id
+                || !board
+                    .columns
+                    .iter()
+                    .flat_map(|column| &column.cards)
+                    .any(|card| {
+                        card.item_id == *item_id
+                            && matches!(card.content, ItemContent::Issue { .. })
+                    })
+            {
+                return board;
+            }
+            apply(
+                board,
+                &Intent::MoveCard {
+                    project_id: project_id.clone(),
+                    item_id: item_id.clone(),
+                    field_id: field_id.clone(),
+                    to: to.clone(),
+                    placement: Placement::Keep,
+                },
+            )
+        }
         Intent::MoveCard {
             item_id,
             field_id,
@@ -480,6 +522,23 @@ fn finish(mut board: Board, order: Vec<ItemId>) -> Board {
 /// replayed: it gives a card's content ID, and a draft's whole list of assignees.
 pub fn to_operations(intent: &Intent, board: &Board) -> Result<Vec<Operation>> {
     Ok(match intent {
+        Intent::SetProjectPriority {
+            project_id,
+            item_id,
+            field_id,
+            to,
+        } => {
+            return to_operations(
+                &Intent::MoveCard {
+                    project_id: project_id.clone(),
+                    item_id: item_id.clone(),
+                    field_id: field_id.clone(),
+                    to: to.clone(),
+                    placement: Placement::Keep,
+                },
+                board,
+            );
+        }
         Intent::MoveCard {
             project_id,
             item_id,

@@ -39,6 +39,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0014_deleted_issues.sql"),
     include_str!("../migrations/0015_issue_state.sql"),
     include_str!("../migrations/0016_issue_labels.sql"),
+    include_str!("../migrations/0017_priority_sources.sql"),
 ];
 
 #[path = "cache/deletion.rs"]
@@ -47,6 +48,8 @@ mod deletion;
 mod issue_labels;
 #[path = "cache/issue_state.rs"]
 mod issue_state;
+#[path = "cache/priority.rs"]
+mod priority;
 use crate::issue::state::StateWork;
 
 #[path = "cache/publication.rs"]
@@ -834,6 +837,15 @@ impl Cache {
             {
                 return Err(Error::ReadOnlyProject);
             }
+            if let Intent::MoveCard { field_id, .. } = intent
+                && meta.as_ref().is_some_and(|meta| {
+                    meta.fields
+                        .iter()
+                        .any(|field| field.id == *field_id && field.is_issue_field == Some(true))
+                })
+            {
+                return Err(Error::IssuePriority("This column uses an organization issue field. Choose the organization source in the issue's priority editor.".into()));
+            }
             if let Intent::AddExisting {
                 content_id,
                 status,
@@ -853,6 +865,7 @@ impl Cache {
                     && !meta.is_some_and(|meta| {
                         meta.fields.iter().any(|field| {
                             field.id == status.field_id
+                                && field.is_issue_field != Some(true)
                                 && field.name.eq_ignore_ascii_case("Status")
                                 && field.options.as_ref().is_some_and(|options| {
                                     options.iter().any(|option| option.id == status.option_id)
@@ -866,6 +879,13 @@ impl Cache {
                     ));
                 }
             }
+        }
+
+        if let Intent::SetProjectPriority { field_id, to, .. } = intent {
+            let context = self
+                .project_priority(project_id, item_id)?
+                .ok_or_else(|| Error::CardNotFound(item_id.to_string()))?;
+            context.validate(field_id, to.as_ref())?;
         }
 
         if matches!(intent, Intent::UpdateDraft { .. }) {
@@ -1489,7 +1509,7 @@ impl Cache {
         }
 
         let mut statement = self.conn.prepare_cached(
-            "SELECT id, name, data_type FROM field WHERE project_id = ?1 ORDER BY position",
+            "SELECT id, name, data_type, is_issue_field FROM field WHERE project_id = ?1 ORDER BY position",
         )?;
 
         meta.fields = statement
@@ -1499,6 +1519,7 @@ impl Cache {
                 let single_select = data_type == "SINGLE_SELECT";
 
                 Ok(Field {
+                    is_issue_field: r.get(3)?,
                     options: single_select.then(|| options.remove(&id).unwrap_or_default()),
                     id: FieldId(id),
                     name: r.get(1)?,
@@ -1742,7 +1763,7 @@ fn set_kv(conn: &Connection, key: &str, value: &str) -> Result<()> {
 fn write_meta(tx: &Transaction, meta: &ProjectMeta) -> Result<()> {
     let project = meta.id.as_str();
     let mut field = tx.prepare_cached(
-        "INSERT INTO field (id, project_id, name, data_type, position) VALUES (?1, ?2, ?3, ?4, ?5)",
+        "INSERT INTO field (id, project_id, name, data_type, position, is_issue_field) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
     )?;
     let mut option = tx.prepare_cached(
         "INSERT INTO field_option (field_id, id, name, color, position) VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -1754,7 +1775,8 @@ fn write_meta(tx: &Transaction, meta: &ProjectMeta) -> Result<()> {
             project,
             f.name,
             f.data_type,
-            position
+            position,
+            f.is_issue_field
         ])?;
 
         for (position, o) in (0u32..).zip(f.options.iter().flatten()) {

@@ -334,6 +334,7 @@ pub(super) struct Owner {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Field {
+    pub is_issue_field: Option<bool>,
     pub id: String,
     pub name: String,
     pub data_type: String,
@@ -913,4 +914,52 @@ pub(super) struct IssueLabelsMutationData {
 #[derive(Deserialize)]
 pub(super) struct IssueLabelsMutation {
     pub labelable: Option<NodeId>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct OrganizationPriorityNode {
+    pub viewer_can_update_metadata: Option<bool>,
+    pub repository: OrganizationPriorityRepository,
+    pub issue_field_values: Option<Connection<OrganizationPriorityValue>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct OrganizationPriorityRepository {
+    pub owner: OrganizationPriorityOwner,
+    pub issue_fields: Option<Connection<OrganizationPriorityField>>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct OrganizationPriorityOwner {
+    #[serde(rename = "__typename")]
+    pub kind: String,
+    pub id: String,
+    pub login: String,
+}
+
+#[derive(Deserialize)]
+pub(super) struct OrganizationPriorityField {
+    pub id: Option<String>,
+    pub name: Option<String>,
+    pub options: Option<Vec<SelectOption>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct OrganizationPriorityValue {
+    pub field: Option<NodeId>,
+    pub option_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct SetOrganizationPriorityData {
+    pub set_issue_field_value: Option<SetOrganizationPriorityPayload>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct SetOrganizationPriorityPayload {
+    pub issue: Option<NodeId>,
 }

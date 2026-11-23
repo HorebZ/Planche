@@ -15,6 +15,7 @@ import { type Board, commands, type ViewId } from "@/ipc/bindings.types";
 import { errorMessage, projectQuery } from "@/ipc/queries";
 import { IssueDeletionAction } from "./IssueDeletion";
 import { IssueLabelsAction } from "./IssueLabels";
+import { IssuePriorityAction } from "./IssuePriority";
 import { IssuePublication } from "./IssuePublication";
 import { IssueStateAction } from "./IssueState";
 import { RemoveFromProject } from "./ProjectMembership";
@@ -117,6 +118,16 @@ function ProjectDetail({ board, account, offline, viewId = null, contextNotice, 
       item={card ? cardData(card) : null}
       project={board?.project.title ?? "Project unavailable"}
       githubState={card?.kind === "issue" ? card.state : undefined}
+      priorityAction={
+        account && board && card?.kind === "issue" ? (
+          <IssuePriorityAction
+            account={account}
+            content={card.id}
+            offline={offline}
+            project={{ id: board.project.id, item: card.item_id }}
+          />
+        ) : null
+      }
       labelAction={
         account && card?.kind === "issue" ? (
           <IssueLabelsAction

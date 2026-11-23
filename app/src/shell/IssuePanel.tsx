@@ -13,6 +13,7 @@ import { cachedIssueQuery, errorMessage, issueQuery } from "@/ipc/queries";
 import { useUi } from "@/stores/ui";
 import { IssueDeletionAction } from "./IssueDeletion";
 import { IssueLabelsAction } from "./IssueLabels";
+import { IssuePriorityAction } from "./IssuePriority";
 import { IssueStateAction } from "./IssueState";
 import { IssueSubIssues } from "./SubIssues";
 
@@ -60,6 +61,16 @@ export function IssuePanel({
       project={issue?.repo ?? repository}
       status={null}
       githubState={issue?.state}
+      priorityAction={
+        issue ? (
+          <IssuePriorityAction
+            key={content}
+            account={account}
+            content={content}
+            offline={offline}
+          />
+        ) : null
+      }
       labelAction={
         issue ? (
           <IssueLabelsAction

@@ -35,6 +35,7 @@ export function IssueDetail({
   onStatus,
   onAssign,
   labelAction,
+  priorityAction,
   onGitHub,
   onEditTitle,
   children,
@@ -56,6 +57,7 @@ export function IssueDetail({
   onStatus?: () => void;
   onAssign?: () => void;
   labelAction?: ReactNode;
+  priorityAction?: ReactNode;
   onGitHub?: () => void;
   onEditTitle?: () => void;
   children?: ReactNode;
@@ -229,7 +231,12 @@ export function IssueDetail({
                     </dd>
                   </div>
                 )}
-                {item.priority ? (
+                {priorityAction ? (
+                  <div>
+                    <dt className="sr-only">Issue priority</dt>
+                    <dd>{priorityAction}</dd>
+                  </div>
+                ) : item.priority ? (
                   <div>
                     <dt className="sr-only">Priority</dt>
                     <dd className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-card px-3 py-1.5 shadow-card">

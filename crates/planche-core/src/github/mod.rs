@@ -152,6 +152,7 @@ impl GithubClient {
                 | "IssueLabels"
                 | "AddIssueLabels"
                 | "RemoveIssueLabels"
+                | "SetOrganizationIssuePriority"
                 | "IssueStateTarget"
                 | "CloseIssue"
                 | "ReopenIssue"
@@ -168,6 +169,7 @@ impl GithubClient {
             || matches!(
                 operation,
                 "Issue"
+                    | "OrganizationIssuePriority"
                     | "IssueReference"
                     | "IssueDescription"
                     | "IssueActivity"

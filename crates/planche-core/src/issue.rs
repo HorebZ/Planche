@@ -144,6 +144,11 @@ pub fn spawn(
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum IssueIntent {
+    SetOrganizationPriority {
+        content_id: ContentId,
+        field_id: crate::domain::FieldId,
+        to: Option<crate::domain::OptionId>,
+    },
     EditLabels {
         content_id: ContentId,
         add: Vec<crate::domain::Label>,
@@ -188,11 +193,14 @@ pub mod state;
 
 #[path = "issue.labels.rs"]
 pub mod labels;
+#[path = "issue.priority.rs"]
+pub mod priority;
 
 impl IssueIntent {
     pub fn content_id(&self) -> &ContentId {
         match self {
-            Self::EditLabels { content_id, .. }
+            Self::SetOrganizationPriority { content_id, .. }
+            | Self::EditLabels { content_id, .. }
             | Self::SetState { content_id, .. }
             | Self::SetAssignees { content_id, .. }
             | Self::Publish { content_id, .. }
@@ -220,7 +228,8 @@ impl IssueIntent {
 
         match self {
             Self::EditLabels { add, remove, .. } => labels::apply(current_labels, add, remove),
-            Self::SetState { .. }
+            Self::SetOrganizationPriority { .. }
+            | Self::SetState { .. }
             | Self::AddComment { .. }
             | Self::UpdateBody { .. }
             | Self::Publish { .. }
@@ -239,6 +248,18 @@ impl IssueIntent {
     }
 
     pub fn to_operations(&self) -> Vec<Operation> {
+        if let Self::SetOrganizationPriority {
+            content_id,
+            field_id,
+            to,
+        } = self
+        {
+            return vec![Operation::SetOrganizationPriority {
+                content: content_id.clone(),
+                field: field_id.clone(),
+                to: to.clone(),
+            }];
+        }
         if let Self::EditLabels {
             content_id,
             add,

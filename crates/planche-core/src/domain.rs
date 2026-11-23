@@ -301,6 +301,8 @@ pub struct ProjectMeta {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 pub struct Field {
+    #[serde(default)]
+    pub is_issue_field: Option<bool>,
     pub id: FieldId,
     pub name: String,
     /// GitHub's `ProjectV2FieldType`, such as `SINGLE_SELECT` or `TITLE`.

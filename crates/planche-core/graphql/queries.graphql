@@ -60,7 +60,7 @@ fragment ProjectMetaFields on ProjectV2 {
     nodes {
       __typename
       ... on ProjectV2FieldCommon { id name dataType }
-      ... on ProjectV2SingleSelectField { options { id name color description } }
+      ... on ProjectV2SingleSelectField { isIssueField options { id name color description } }
     }
   }
   views(first: 30) {
@@ -79,7 +79,7 @@ fragment ProjectItemPage on ProjectV2ItemConnection {
   pageInfo { hasNextPage endCursor }
   nodes {
     id type isArchived updatedAt
-    fieldValues(first: 20) {
+    fieldValues(first: 50) {
       nodes {
         __typename
         ... on ProjectV2ItemFieldSingleSelectValue { optionId field { ...FieldId } }

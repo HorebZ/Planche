@@ -307,6 +307,8 @@ impl Descriptions {
 
         if !issue.permissions.is_some_and(|permissions| match intent {
             IssueIntent::SetAssignees { .. } => permissions.assign,
+            // Organization fields require GitHub's metadata permission, checked against the live field.
+            IssueIntent::SetOrganizationPriority { .. } => true,
             IssueIntent::EditLabels { .. } => permissions.label,
             IssueIntent::SetState { target, .. } => match &issue.content {
                 ItemContent::Issue { state, .. } if *state != target.state() => {
@@ -620,7 +622,24 @@ impl Descriptions {
                     continue 'queue;
                 }
 
-                let result = if let Operation::AddComment {
+                let result = if let Operation::SetOrganizationPriority { content, field, to } =
+                    &operation
+                {
+                    match remote.organization_priority(account, content).await {
+                        Ok(Some(source)) => match source.validate(field, to.as_ref()) {
+                            Ok(current) if current.selected == *to => Ok(()),
+                            Ok(_) => {
+                                self.in_session(cache, &session, |_| Ok(()))?;
+                                remote.execute(&operation).await.map(|_| ())
+                            }
+                            Err(error) => Err(error),
+                        },
+                        Ok(None) => Err(Error::IssuePriority(
+                            "No organization priority fields are available for this issue.".into(),
+                        )),
+                        Err(error) => Err(error),
+                    }
+                } else if let Operation::AddComment {
                     content_id,
                     request_id,
                     body,
@@ -675,6 +694,9 @@ impl Descriptions {
 
             match &failure {
                 _ if sub_issues_changed => cache.remove(mutation.seq)?,
+                None if matches!(mutation.intent, IssueIntent::SetOrganizationPriority { .. }) => {
+                    cache.remove(mutation.seq)?
+                }
                 None if comment.is_some() => {
                     cache.finish_comment(mutation.seq, comment.as_ref(), None)?
                 }

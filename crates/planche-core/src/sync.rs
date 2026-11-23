@@ -21,6 +21,7 @@ use crate::github::GithubClient;
 use crate::github::ops::{self, ItemsPage};
 use crate::intent::{Intent, Operation, Placement, to_operations};
 use crate::issue::deletion::{IssueDeletionConfirmation, IssueDeletionProbe};
+use crate::issue::priority::PrioritySource;
 use crate::issue::publication::{Publication, PublicationOutcome};
 
 #[path = "sync/deletion.rs"]
@@ -33,6 +34,18 @@ use crate::issue::state::{IssueStateTarget, ObservedIssueState};
 
 /// The GitHub calls the engine makes. Tests swap in a fake.
 pub trait Remote: Send + Sync + 'static {
+    fn organization_priority(
+        &self,
+        _account: &UserId,
+        _content: &ContentId,
+    ) -> impl Future<Output = Result<Option<PrioritySource>>> + Send {
+        async {
+            Err(Error::IssuePriority(
+                "Organization priority is unavailable on this remote.".into(),
+            ))
+        }
+    }
+
     fn issue_labels(
         &self,
         _account: &UserId,
@@ -173,6 +186,14 @@ pub trait Remote: Send + Sync + 'static {
 }
 
 impl Remote for GithubClient {
+    fn organization_priority(
+        &self,
+        account: &UserId,
+        content: &ContentId,
+    ) -> impl Future<Output = Result<Option<PrioritySource>>> + Send {
+        ops::organization_priority(self, account, content)
+    }
+
     fn issue_labels(
         &self,
         account: &UserId,
@@ -442,6 +463,21 @@ pub async fn flush<R: Remote>(
                     .map(|()| None)
             } else {
                 result.map(|()| None)
+            }
+        } else if let Intent::SetProjectPriority {
+            item_id,
+            field_id,
+            to,
+            ..
+        } = &mutation.intent
+        {
+            let available = cache
+                .project_priority(project, item_id)?
+                .ok_or_else(|| Error::CardNotFound(item_id.to_string()))
+                .and_then(|source| source.validate(field_id, to.as_ref()).map(|_| ()));
+            match available {
+                Ok(()) => send(remote, &mutation.intent, board.as_ref()).await,
+                Err(error) => Err(error),
             }
         } else {
             send(remote, &mutation.intent, board.as_ref()).await
@@ -996,7 +1032,9 @@ impl<R: Remote> Engine<R> {
             let intent = &mutation.intent;
             if matches!(
                 intent,
-                Intent::AddExisting { .. } | Intent::RemoveFromProject { .. }
+                Intent::AddExisting { .. }
+                    | Intent::RemoveFromProject { .. }
+                    | Intent::SetProjectPriority { .. }
             ) || mutation.issue_state.is_some()
             {
                 result = Flushed::Membership;

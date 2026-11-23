@@ -17,6 +17,7 @@ function find(board: Board, id: string) {
  */
 export function inverse(board: Board, intent: Intent): Intent | null {
   if (
+    intent.type === "set_project_priority" ||
     intent.type === "create_draft" ||
     intent.type === "add_existing" ||
     intent.type === "remove_from_project"
@@ -79,6 +80,7 @@ export function inverse(board: Board, intent: Intent): Intent | null {
 /** The verb of an intent, for an error toast: "Couldn't move the card". */
 export const verbs: Record<Intent["type"], string> = {
   move_card: "move",
+  set_project_priority: "update priority for",
   set_assignees: "assign",
   archive: "archive",
   unarchive: "restore",
@@ -117,6 +119,8 @@ export function describe(board: Board, intent: Intent): string {
       return `${ref} moved to ${to}`;
     }
 
+    case "set_project_priority":
+      return `Changed the Project priority of ${ref}`;
     case "set_assignees": {
       const logins = (users: { login: string }[]) => users.map((u) => u.login).join(", ");
 

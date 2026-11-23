@@ -9,7 +9,7 @@ use planche_core::auth::{self, AuthStatus, SavedAccount};
 use planche_core::cache::Cache;
 use planche_core::description::Descriptions;
 use planche_core::domain::{
-    Board, ContentId, Issue, IssueActivity, IssueDescription, IssueLoad, ProjectId,
+    Board, ContentId, Issue, IssueActivity, IssueDescription, IssueLoad, ItemId, ProjectId,
     ProjectItemChoice, ProjectList, ProjectMeta, RepositoryIssueFilter, RepositoryIssueOptions,
     RepositoryIssueShortcut, RepositoryIssues, RepositoryIssuesLoad, RepositoryPage,
     RepositorySource, SelectedRepository, User, UserId, ViewId,
@@ -18,6 +18,7 @@ use planche_core::error::Error;
 use planche_core::github::{GithubClient, ops};
 use planche_core::intent::Intent;
 use planche_core::issue::labels::{CachedIssueLabels, IssueLabelCatalog, IssueLabelChange};
+use planche_core::issue::priority::PrioritySource;
 use planche_core::issue::publication::{Publication, PublicationChange, PublicationReceipt};
 use planche_core::issue::state::IssueStatusMapping;
 use planche_core::issue::sub_issues::{SubIssueCandidate, SubIssuePage};
@@ -951,6 +952,44 @@ pub async fn sub_issue_change_pending(
         .descriptions
         .read_for_account(&account, async {
             core.cache().sub_issue_change_pending(&account, &content)
+        })
+        .await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn project_issue_priority(
+    core: State<'_, Core>,
+    account: UserId,
+    project: ProjectId,
+    item: ItemId,
+) -> Result<Option<PrioritySource>> {
+    Ok(core
+        .descriptions
+        .read_for_account(&account, async {
+            core.cache().project_priority(&project, &item)
+        })
+        .await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn organization_issue_priority(
+    core: State<'_, Core>,
+    account: UserId,
+    content: ContentId,
+) -> Result<Option<PrioritySource>> {
+    let client = core.client()?;
+    Ok(core
+        .descriptions
+        .read_for_account(&account, async {
+            let source = ops::organization_priority(&client, &account, &content).await?;
+            source
+                .map(|source| {
+                    core.cache()
+                        .overlay_organization_priority(&account, &content, source)
+                })
+                .transpose()
         })
         .await?)
 }

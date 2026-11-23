@@ -194,6 +194,7 @@ export function createQueryClient() {
       "issue-deletion",
       "issue-labels",
       "issue-state",
+      "organization-priority",
       "issue-status-mapping",
     ]) {
       void client.cancelQueries({ queryKey: [family] }, { revert: false, silent: true });
@@ -321,6 +322,9 @@ function removeIssueAccess(client: QueryClient, account: string, content: string
   }
 
   forgetIssueLabelCatalog(client, account, content);
+  const priority = organizationPriorityKey(account, content);
+  void client.cancelQueries({ queryKey: priority }, { revert: false, silent: true });
+  client.setQueryData(priority, null);
   const comments = ["issue-comments", "github.com", account, content];
   void client.cancelQueries({ queryKey: comments }, { revert: false, silent: true });
   client.setQueryData(comments, []);
@@ -341,6 +345,9 @@ function forgetIssueLabelCatalog(client: QueryClient, account: string, content: 
   client.setQueryData([...key, "cached"], { catalog: null, pending: false });
   client.setQueryData([...key, "fresh"], { status: "read_only" });
 }
+
+export const organizationPriorityKey = (account: string, content: string) =>
+  ["organization-priority", account, content] as const;
 
 export const issueStateKey = (account: string, content: string) =>
   ["issue-state", account, content] as const;
@@ -620,6 +627,9 @@ export async function listenToCore(client: QueryClient) {
         queryKey: issueDeletionKey(payload.account, payload.content),
       });
       void client.invalidateQueries({ queryKey: issueStateKey(payload.account, payload.content) });
+      void client.invalidateQueries({
+        queryKey: organizationPriorityKey(payload.account, payload.content),
+      });
       const labels = issueLabelsKey(payload.account, payload.content);
       if (payload.labels === "unavailable") {
         removeIssueAccess(client, payload.account, payload.content, "issue-labels");
@@ -684,6 +694,7 @@ export async function listenToCore(client: QueryClient) {
     }),
     events.mutationFailed.listen(({ payload }) => {
       if (
+        payload.intent.type === "set_project_priority" ||
         payload.partial ||
         payload.intent.type === "add_existing" ||
         payload.intent.type === "remove_from_project"
