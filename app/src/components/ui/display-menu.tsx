@@ -1,4 +1,4 @@
-import { Columns3, List, SlidersHorizontal } from "lucide-react";
+import { Columns3, GitBranch, List, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -10,6 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import type { ProjectLayout } from "@/stores/preferences";
 
 const properties = { repository: "Repository", labels: "Labels", assignees: "Assignees" };
 export type DisplayProperty = keyof typeof properties;
@@ -21,8 +22,8 @@ export function DisplayMenu({
   onChange,
   disabled,
 }: {
-  layout: "board" | "list";
-  onLayoutChange: (layout: "board" | "list") => void;
+  layout: ProjectLayout;
+  onLayoutChange: (layout: ProjectLayout) => void;
   hidden?: DisplayProperty[];
   onChange: (property: DisplayProperty, visible: boolean) => void;
   disabled?: boolean;
@@ -46,7 +47,7 @@ export function DisplayMenu({
         <DropdownMenuLabel>Layout</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={layout}
-          onValueChange={(value) => onLayoutChange(value as "board" | "list")}
+          onValueChange={(value) => onLayoutChange(value as ProjectLayout)}
         >
           <DropdownMenuRadioItem value="board">
             <Columns3 />
@@ -55,6 +56,10 @@ export function DisplayMenu({
           <DropdownMenuRadioItem value="list">
             <List />
             List
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="dependencies">
+            <GitBranch />
+            Dependencies
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />

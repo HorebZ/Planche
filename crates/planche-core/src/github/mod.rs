@@ -173,6 +173,7 @@ impl GithubClient {
                 operation,
                 "Issue"
                     | "OrganizationIssuePriority"
+                    | "DependencyBoard"
                     | "IssueDependencyPage"
                     | "IssueDependencyReferences"
                     | "IssueReference"

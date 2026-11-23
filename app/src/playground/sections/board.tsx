@@ -28,6 +28,7 @@ import { PriorityGlyph, ProgressRing } from "@/components/ui/planche-glyph";
 import type { ProjectTone } from "@/components/ui/sidebar";
 import { StatusChip, type StatusKey, StatusSquare, statusLabels } from "@/components/ui/status";
 import type { IssueActivity } from "@/ipc/bindings.types";
+import type { ProjectLayout } from "@/stores/preferences";
 import { Row, Section, State } from "../kit";
 
 const activityPreview: IssueActivity = {
@@ -999,7 +1000,7 @@ function DraftColumnPreview() {
 }
 
 function DisplayPreview() {
-  const [layout, setLayout] = useState<"board" | "list">("board");
+  const [layout, setLayout] = useState<ProjectLayout>("board");
   const [hidden, setHidden] = useState<DisplayProperty[]>([]);
 
   return (

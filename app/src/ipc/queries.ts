@@ -192,6 +192,7 @@ export function createQueryClient() {
       "issue-publication",
       "sub-issues",
       "issue-dependencies",
+      "dependency-board",
       "issue-deletion",
       "issue-labels",
       "issue-state",
@@ -347,6 +348,9 @@ function forgetIssueLabelCatalog(client: QueryClient, account: string, content: 
   client.setQueryData([...key, "cached"], { catalog: null, pending: false });
   client.setQueryData([...key, "fresh"], { status: "read_only" });
 }
+
+export const dependencyBoardKey = (account: string, source: "project" | "repository", id: string) =>
+  ["dependency-board", account, source, id] as const;
 
 export const dependencyKey = (account: string, content: string) =>
   ["issue-dependencies", account, content] as const;
@@ -614,6 +618,12 @@ export async function listenToCore(client: QueryClient) {
   });
   const unlisten = await Promise.all([
     events.boardChanged.listen(({ payload }) => {
+      const account = client.getQueryData(authQuery.queryKey)?.id;
+      if (account) {
+        void client.invalidateQueries({
+          queryKey: dependencyBoardKey(account, "project", payload.project_id),
+        });
+      }
       if (useUi.getState().dragging) {
         deferred.add(payload.project_id);
       } else {
@@ -628,6 +638,7 @@ export async function listenToCore(client: QueryClient) {
         return;
       }
 
+      void client.invalidateQueries({ queryKey: ["dependency-board", payload.account] });
       void client.invalidateQueries({
         queryKey: issueDeletionKey(payload.account, payload.content),
       });

@@ -78,10 +78,10 @@ export type PaletteCommand = {
 };
 
 type Actions = {
-  move: (to: OptionId | null) => void;
+  move?: (to: OptionId | null) => void;
   assign: () => void;
   archive: () => void;
-  newIssue: () => void;
+  newIssue?: () => void;
   syncNow: () => void;
   openProject: (id: string) => void;
   signOut: () => void;
@@ -100,7 +100,7 @@ export function paletteCommands(
   const from = board && card ? columnIndexOf(board, card) : -1;
 
   if (board && card && from >= 0) {
-    for (const [index, column] of board.columns.entries()) {
+    for (const [index, column] of (actions.move ? board.columns : []).entries()) {
       commands.push({
         value: `Move to ${column.name}`,
         group: "status",
@@ -112,7 +112,7 @@ export function paletteCommands(
           index === from + 1 ? "card.moveNext" : index === from - 1 ? "card.movePrev" : undefined,
         run: () => {
           if (index !== from) {
-            actions.move(column.option_id);
+            actions.move?.(column.option_id);
           }
         },
       });
@@ -137,24 +137,24 @@ export function paletteCommands(
     });
   }
 
-  commands.push(
-    {
+  if (actions.newIssue) {
+    commands.push({
       value: "New draft",
       group: "commands",
       label: "New draft",
       icon: Plus,
       shortcut: "issue.new",
       run: actions.newIssue,
-    },
-    {
-      value: "Sync now",
-      group: "commands",
-      label: "Sync now",
-      icon: RefreshCw,
-      shortcut: "sync.now",
-      run: actions.syncNow,
-    },
-  );
+    });
+  }
+  commands.push({
+    value: "Sync now",
+    group: "commands",
+    label: "Sync now",
+    icon: RefreshCw,
+    shortcut: "sync.now",
+    run: actions.syncNow,
+  });
 
   for (const owner of owners) {
     for (const project of owner.projects) {

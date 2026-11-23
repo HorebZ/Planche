@@ -1,6 +1,6 @@
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { ArrowUpRight, RefreshCw, Search } from "lucide-react";
+import { ArrowUpRight, GitBranch, RefreshCw, Search } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cardData } from "@/board/Card";
 import { ShortcutSheet } from "@/command/ShortcutSheet";
@@ -21,7 +21,13 @@ import {
 } from "@/components/ui/repository-issues";
 import { notify } from "@/components/ui/toast";
 import { commands, type ItemContent, type RepositoryIssueFilter } from "@/ipc/bindings.types";
-import { authQuery, cachedIssueQuery, errorMessage, useOpenProject } from "@/ipc/queries";
+import {
+  authQuery,
+  cachedIssueQuery,
+  dependencyBoardKey,
+  errorMessage,
+  useOpenProject,
+} from "@/ipc/queries";
 import {
   cachedRepositoryIssuesQuery,
   cachedRepositoryOptionsQuery,
@@ -34,12 +40,14 @@ import {
 } from "@/ipc/repositories.queries";
 import { shortcutLabel } from "@/keyboard/shortcuts";
 import { useShortcuts } from "@/keyboard/useShortcuts";
+import { usePreferences } from "@/stores/preferences";
 import {
   emptyRepositoryView,
   repositoryViewKey,
   useRepositoryViews,
 } from "@/stores/repository-views";
 import { useUi } from "@/stores/ui";
+import { DependencyView } from "./DependencyView";
 import { IssuePanel, LinkedIssuePanel } from "./IssuePanel";
 import { IssuePublication } from "./IssuePublication";
 import { AppSidebar } from "./Sidebar";
@@ -79,7 +87,12 @@ export function RepositoryShell({ account, id }: { account: string; id: string }
         : fresh.data.data
       : cached.data;
   const offline = fresh.data?.kind === "offline";
-  const boardView = view.filter.state === "all";
+  const layoutContext = JSON.stringify(["repository", account, id]);
+  const dependencyView = usePreferences(
+    (state) => state.views[layoutContext]?.layout === "dependencies",
+  );
+  const boardView = view.filter.state === "all" && !dependencyView;
+  const columnLayout = boardView || dependencyView;
   const byId = new Map(
     (data?.issues ?? [])
       .filter((issue): issue is RepositoryIssue => issue.kind === "issue")
@@ -147,6 +160,7 @@ export function RepositoryShell({ account, id }: { account: string; id: string }
     void fresh.refetch();
     void options.refetch();
     void client.invalidateQueries({ queryKey: repositoryQuery(account, id).queryKey });
+    void client.invalidateQueries({ queryKey: dependencyBoardKey(account, "repository", id) });
   };
   const external = (url: string) =>
     void openUrl(url).catch((error) => notify(errorMessage(error), "error"));
@@ -331,6 +345,19 @@ export function RepositoryShell({ account, id }: { account: string; id: string }
                         ?.focus({ preventScroll: true });
                     }}
                   />
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-pressed={dependencyView}
+                    onClick={() =>
+                      usePreferences
+                        .getState()
+                        .setLayout(layoutContext, dependencyView ? "board" : "dependencies")
+                    }
+                  >
+                    <GitBranch />
+                    Dependencies
+                  </Button>
                   <span className="flex-1" />
                   {data && (
                     <span className="mr-2 text-[12px] text-fg-3 tabular-nums">
@@ -437,19 +464,32 @@ export function RepositoryShell({ account, id }: { account: string; id: string }
               <div
                 ref={scroll}
                 className={
-                  boardView
+                  columnLayout
                     ? "flex min-h-0 flex-1 flex-col overflow-hidden"
                     : "min-h-0 flex-1 overflow-y-auto"
                 }
                 data-slot="repository-scroll"
                 onScroll={(event) => {
-                  if (!boardView) {
+                  if (!columnLayout) {
                     update({ scrollTop: event.currentTarget.scrollTop });
                   }
                 }}
               >
                 {data &&
-                  (boardView ? (
+                  (dependencyView ? (
+                    <div className="min-h-0 flex-1">
+                      <DependencyView
+                        account={account}
+                        source="repository"
+                        sourceId={id}
+                        items={issues.map((issue) => ({ id: issue.id, content: issue }))}
+                        offline={offline}
+                        selected={view.detail ?? view.selected}
+                        onOpen={open}
+                        onSelect={(selected) => update({ selected })}
+                      />
+                    </div>
+                  ) : boardView ? (
                     <div className="min-h-0 flex-1">
                       <RepositoryIssueBoard
                         issues={issues.map((issue) => ({ ...cardData(issue), id: issue.id }))}

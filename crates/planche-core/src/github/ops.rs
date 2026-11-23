@@ -677,8 +677,11 @@ pub async fn items_page(
 mod issue_state;
 pub use issue_state::{issue_state, mapped_project_status, set_issue_state};
 
+#[path = "dependency_board.rs"]
+mod dependency_board;
 #[path = "issue_dependencies.rs"]
 mod issue_dependencies;
+pub use dependency_board::dependency_board;
 #[path = "issue_labels.rs"]
 mod issue_labels;
 #[path = "issue_priority.rs"]

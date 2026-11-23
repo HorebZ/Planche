@@ -4,6 +4,7 @@ import { issue, pullRequest } from "./card.fixtures";
 import { authStatus, user } from "./user.fixtures";
 
 export type Scenario =
+  | "dependency-board"
   | "dependencies"
   | "dependencies-refused"
   | "priority"

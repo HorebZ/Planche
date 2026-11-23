@@ -53,6 +53,7 @@ import { cn } from "@/lib/cn";
 import { useSettledError } from "@/lib/useSettledError";
 import { type ProjectLayout, usePreferences } from "@/stores/preferences";
 import { useUi } from "@/stores/ui";
+import { DependencyView } from "./DependencyView";
 import { LinkedIssuePanel } from "./IssuePanel";
 import { IssuePublication } from "./IssuePublication";
 import { ProjectIssueStatusMapping } from "./IssueState";
@@ -138,6 +139,7 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
   const context = JSON.stringify([auth.data?.login, projectId, data?.view?.number ?? null]);
   const viewPreferences = usePreferences((s) => s.views[context]);
   const layout = viewPreferences?.layout ?? "board";
+  const dependencyView = layout === "dependencies";
   const setLayout = (layout: ProjectLayout) => usePreferences.getState().setLayout(context, layout);
   const card =
     actionData?.columns
@@ -149,7 +151,7 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
       visibleBoard?.columns
         .filter(
           (column) =>
-            layout === "board" ||
+            layout !== "list" ||
             !viewPreferences?.collapsedGroups.includes(column.option_id ?? "none"),
         )
         .flatMap((column) => column.cards.map((card) => card.item_id)) ?? [],
@@ -211,7 +213,7 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
       ) {
         sourceScroll.current = [
           ...(viewRef.current?.querySelectorAll<HTMLElement>(
-            '[data-slot="column-scroll"], [data-slot="board"], [data-slot="issue-list"]',
+            '[data-slot="column-scroll"], [data-slot="board"], [data-slot="issue-list"], [data-slot="dependency-kanban"]',
           ) ?? []),
         ].map((element) => ({ element, top: element.scrollTop, left: element.scrollLeft }));
       }
@@ -327,7 +329,7 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
   };
 
   const newIssue = () => {
-    if (!data) {
+    if (!data || dependencyView) {
       return;
     }
 
@@ -362,10 +364,23 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
       return select(navigate(visibleBoard, selectedId, direction));
     }
 
-    const rows = [...document.querySelectorAll<HTMLElement>('[data-slot="issue-list-row"]')];
+    const rows = [
+      ...(viewRef.current?.querySelectorAll<HTMLElement>(
+        dependencyView
+          ? '[data-slot="dependency-kanban"] [data-item-id]'
+          : '[data-slot="issue-list-row"]',
+      ) ?? []),
+    ];
     const at = rows.findIndex((row) => row.dataset.itemId === selectedId);
 
     if (direction === "left" || direction === "right") {
+      if (dependencyView) {
+        const column = rows[at]?.closest('[data-slot="board-column"]');
+        const adjacent =
+          direction === "left" ? column?.previousElementSibling : column?.nextElementSibling;
+        adjacent?.querySelector<HTMLElement>("[data-item-id]")?.focus();
+        return;
+      }
       const group = rows[at]?.closest('[data-slot="issue-list-group"]');
       const header = group?.querySelector<HTMLButtonElement>('[data-slot="issue-list-toggle"]');
 
@@ -385,7 +400,7 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
   };
 
   const moveBy = (offset: number) => {
-    if (!actionData || !card) {
+    if (dependencyView || !actionData || !card) {
       return;
     }
 
@@ -479,7 +494,8 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
     },
     "card.moveNext": () => moveBy(1),
     "card.movePrev": () => moveBy(-1),
-    "card.status": () => card && card.kind !== "redacted" && show({ type: "status" }),
+    "card.status": () =>
+      !dependencyView && card && card.kind !== "redacted" && show({ type: "status" }),
     "card.assignMe": () => toggle(viewer),
     "card.copyLink": () => {
       if (!card || !actionData) {
@@ -491,14 +507,20 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
         (error) => notify(`Couldn't copy the link: ${errorMessage(error)}`, "error"),
       );
     },
-    undo: () => void actions.undo(),
+    undo: () => {
+      if (!dependencyView) {
+        void actions.undo();
+      }
+    },
   });
 
   const commands = paletteCommands(actionData, card, projects.data?.owners ?? [], {
-    move: (to) => actionData && card && void actions.run(moveTo(actionData, card, to)),
+    move: dependencyView
+      ? undefined
+      : (to) => actionData && card && void actions.run(moveTo(actionData, card, to)),
     assign: () => show({ type: "assign" }),
     archive: () => actionData && card && void actions.run(archive(actionData, card)),
-    newIssue,
+    newIssue: dependencyView ? undefined : newIssue,
     syncNow,
     openProject: goTo,
     signOut: () => void signOut(queryClient),
@@ -752,6 +774,20 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
                     onNewIssue={project.data?.can_update ? newIssue : undefined}
                     onNewDraft={project.data?.can_update ? newDraft : undefined}
                   />
+                ) : dependencyView ? (
+                  <DependencyView
+                    account={auth.data?.id ?? ""}
+                    source="project"
+                    sourceId={projectId}
+                    items={(visibleBoard ?? data).columns.flatMap((column) =>
+                      column.cards.map((card) => ({ id: card.item_id, content: card })),
+                    )}
+                    offline={offline}
+                    selected={detailId ?? selectedId}
+                    hiddenProperties={viewPreferences?.hiddenProperties}
+                    onSelect={(id) => !detailId && select(id)}
+                    onOpen={useUi.getState().openDetail}
+                  />
                 ) : layout === "list" ? (
                   <div
                     data-slot="issue-list"
@@ -824,7 +860,7 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
                   previousDetail ? () => useUi.getState().openDetail(previousDetail) : undefined
                 }
                 onNext={nextDetail ? () => useUi.getState().openDetail(nextDetail) : undefined}
-                onStatus={() => show({ type: "status" })}
+                onStatus={dependencyView ? undefined : () => show({ type: "status" })}
                 onAssign={() => show({ type: "assign" })}
               />
             ) : null}
@@ -862,7 +898,7 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
                     : undefined
                 }
                 onBack={() => useUi.getState().activateIssueTab(null)}
-                onStatus={() => show({ type: "status" })}
+                onStatus={dependencyView ? undefined : () => show({ type: "status" })}
                 onAssign={() => show({ type: "assign" })}
               />
               {linkedIssue && activeIssueTab === tab.id && auth.data?.id ? (
@@ -909,11 +945,13 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
       <ShortcutSheet />
       {actionData && card ? (
         <>
-          <StatusMenu
-            board={actionData}
-            card={card}
-            onMove={(to) => void actions.run(moveTo(actionData, card, to))}
-          />
+          {!dependencyView && (
+            <StatusMenu
+              board={actionData}
+              card={card}
+              onMove={(to) => void actions.run(moveTo(actionData, card, to))}
+            />
+          )}
           <AssigneePicker
             board={actionData}
             card={card}

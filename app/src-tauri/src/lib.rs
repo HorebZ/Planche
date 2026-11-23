@@ -59,6 +59,7 @@ fn builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::issue_publication,
             commands::get_sub_issues,
             commands::get_issue_dependencies,
+            commands::get_dependency_board,
             commands::find_issue_dependencies,
             commands::issue_dependency_pending,
             commands::find_project_items,

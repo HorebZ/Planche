@@ -136,6 +136,7 @@ export const commands = {
 } | null>("issue_publication", { account, key, change }),
 	getSubIssues: (account: UserId, content: ContentId, after: string | null) => __TAURI_INVOKE<SubIssuePage>("get_sub_issues", { account, content, after }),
 	getIssueDependencies: (account: UserId, content: ContentId, direction: DependencyDirection, after: string | null) => __TAURI_INVOKE<DependencyPage>("get_issue_dependencies", { account, content, direction, after }),
+	getDependencyBoard: (account: UserId, ids: ContentId[]) => __TAURI_INVOKE<DependencyBoard>("get_dependency_board", { account, ids }),
 	findIssueDependencies: (account: UserId, repository: string | null, query: string) => __TAURI_INVOKE<DependencyIssue[]>("find_issue_dependencies", { account, repository, query }),
 	issueDependencyPending: (account: UserId, content: ContentId) => __TAURI_INVOKE<boolean>("issue_dependency_pending", { account, content }),
 	findProjectItems: (account: UserId, repository: string | null, query: string) => __TAURI_INVOKE<ProjectItemChoice[]>("find_project_items", { account, repository, query }),
@@ -320,6 +321,16 @@ export type CommentSubmission = {
 /**  Node ID of the item content, an `Issue`, `PullRequest` or `DraftIssue`. */
 export type ContentId = string;
 
+export type DependencyBoard = {
+	issues: DependencyBoardIssue[],
+	warning: string | null,
+};
+
+export type DependencyBoardIssue = {
+	id: ContentId,
+	classification: DependencyStatus,
+};
+
 export type DependencyChange = {
 	direction: DependencyDirection,
 	other: ContentId,
@@ -341,6 +352,8 @@ export type DependencyPage = {
 	next_cursor: string | null,
 	can_manage: boolean,
 };
+
+export type DependencyStatus = { status: "closed" } | { status: "unverified" } | { status: "blocked"; open_blockers: number } | { status: "assigned"; assignees: number } | { status: "available" };
 
 export type DeviceCode = {
 	user_code: string,

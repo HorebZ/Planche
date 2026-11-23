@@ -1017,3 +1017,25 @@ pub(super) struct DependencyReceipt {
     pub id: String,
     pub issue_dependencies_summary: DependenciesSummary,
 }
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct DependencyBoardIssue {
+    pub id: String,
+    pub state: IssueState,
+    pub assignees: Count,
+    pub issue_dependencies_summary: DependencyBoardSummary,
+    pub blocked_by: Connection<DependencyBoardBlocker>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct DependencyBoardSummary {
+    pub total_blocked_by: u32,
+}
+
+#[derive(Deserialize)]
+pub(super) struct DependencyBoardBlocker {
+    pub id: String,
+    pub state: IssueState,
+}

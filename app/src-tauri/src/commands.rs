@@ -17,7 +17,9 @@ use planche_core::domain::{
 use planche_core::error::Error;
 use planche_core::github::{GithubClient, ops};
 use planche_core::intent::Intent;
-use planche_core::issue::dependencies::{DependencyDirection, DependencyIssue, DependencyPage};
+use planche_core::issue::dependencies::{
+    DependencyBoard, DependencyDirection, DependencyIssue, DependencyPage,
+};
 use planche_core::issue::labels::{CachedIssueLabels, IssueLabelCatalog, IssueLabelChange};
 use planche_core::issue::priority::PrioritySource;
 use planche_core::issue::publication::{Publication, PublicationChange, PublicationReceipt};
@@ -888,6 +890,20 @@ pub fn dispatch_issue_intent(
     }
 
     Ok(outcome)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn get_dependency_board(
+    core: State<'_, Core>,
+    account: UserId,
+    ids: Vec<ContentId>,
+) -> Result<DependencyBoard> {
+    let client = core.client()?;
+    Ok(core
+        .descriptions
+        .read_for_account(&account, ops::dependency_board(&client, &account, ids))
+        .await?)
 }
 
 #[tauri::command]

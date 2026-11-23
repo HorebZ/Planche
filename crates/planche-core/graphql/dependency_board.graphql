@@ -1,0 +1,16 @@
+query DependencyBoard($ids: [ID!]!) {
+  viewer { id }
+  nodes(ids: $ids) {
+    __typename
+    ... on Issue {
+      id state
+      assignees { totalCount }
+      issueDependenciesSummary { totalBlockedBy }
+      blockedBy(first: 30) {
+        totalCount
+        nodes { id state }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }
+}

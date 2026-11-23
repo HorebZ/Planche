@@ -1,5 +1,5 @@
 import { Plus } from "lucide-react";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { type StatusKey, StatusSquare, statusLabels } from "@/components/ui/status";
 import { cn } from "@/lib/cn";
@@ -7,6 +7,7 @@ import { cn } from "@/lib/cn";
 type BoardColumnProps = ComponentProps<"section"> & {
   status: StatusKey;
   count: number;
+  marker?: ReactNode;
   onAddDraft?: () => void;
   name?: string;
   /** A card from another column is over this one, so the header counts it before the drop. */
@@ -20,6 +21,7 @@ const headerButtonClass = "size-6 rounded-sm text-fg-3 hover:text-fg [&_svg]:siz
 export function BoardColumn({
   status,
   count,
+  marker,
   onAddDraft,
   name,
   dropTarget = false,
@@ -40,7 +42,7 @@ export function BoardColumn({
       {...props}
     >
       <header className="flex h-[34px] shrink-0 items-center gap-[7px] pr-0.5 pl-1.5">
-        <StatusSquare status={status} />
+        {marker ?? <StatusSquare status={status} />}
         <span className="min-w-0 truncate font-medium text-base">
           {name ?? statusLabels[status]}
         </span>

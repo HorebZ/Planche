@@ -57,3 +57,25 @@ pub struct DependencyCounts {
     pub blocked_by: u32,
     pub blocking: u32,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum DependencyStatus {
+    Closed,
+    Unverified,
+    Blocked { open_blockers: u32 },
+    Assigned { assignees: u32 },
+    Available,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+pub struct DependencyBoardIssue {
+    pub id: ContentId,
+    pub classification: DependencyStatus,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+pub struct DependencyBoard {
+    pub issues: Vec<DependencyBoardIssue>,
+    pub warning: Option<String>,
+}

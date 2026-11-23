@@ -4,7 +4,7 @@ import type { DisplayProperty } from "@/components/ui/display-menu";
 import type { ProjectTone } from "@/components/ui/sidebar";
 
 type Theme = "system" | "light" | "dark";
-export type ProjectLayout = "board" | "list";
+export type ProjectLayout = "board" | "list" | "dependencies";
 type ViewPreferences = {
   layout: ProjectLayout;
   collapsedGroups: string[];

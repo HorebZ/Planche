@@ -10,8 +10,10 @@ import type {
   AuthStatus,
   Board,
   CommentSubmission,
+  DependencyBoard,
   DependencyIssue,
   DependencyPage,
+  DependencyStatus,
   Intent,
   IssueActivity,
   IssueDescription,
@@ -34,7 +36,7 @@ import type {
   SyncPrefs,
 } from "../bindings.types";
 import { issueActivity } from "./activity.fixtures";
-import { pullRequest } from "./card.fixtures";
+import { draft, pullRequest } from "./card.fixtures";
 import { issueDescription, MARKDOWN_BODY } from "./description.fixtures";
 import { issueRecord } from "./issue.fixtures";
 import { repository } from "./repository.fixtures";
@@ -200,6 +202,15 @@ export function installMockBackend(scenario: Scenario) {
       });
     }
   }
+  if (scenario === "dependency-board" && board) {
+    board.columns[0].cards.push(
+      draft({
+        item_id: "PVTI_dependency_draft",
+        id: "DI_dependency_draft",
+        title: "Release draft",
+      }),
+    );
+  }
   const boards = new Map<string, Board>();
   let boardError = scenario === "board-error";
   let status = statusFor(scenario);
@@ -260,6 +271,7 @@ export function installMockBackend(scenario: Scenario) {
   const projectPriorities = new Map<string, string | null>();
   const organizationPriorities = new Map<string, string | null>();
   const pendingPriorities = new Set<string>();
+  let dependencyBoardOffline = false;
   const pendingDependencies = new Set<string>();
   const dependencyIssues: DependencyIssue[] = [
     {
@@ -860,6 +872,33 @@ export function installMockBackend(scenario: Scenario) {
       return structuredClone(mappings.get(key) ?? []);
     },
     issue_deletion_pending: (args) => pendingDeletions.has(String(args.content)),
+    get_dependency_board: (args): DependencyBoard => {
+      if (dependencyBoardOffline) {
+        throw {
+          kind: "Network",
+          message: "Dependency verification could not reach GitHub.",
+        } satisfies AppError;
+      }
+      return {
+        issues: (args.ids as string[]).map((id) => {
+          const { content } = issueFor(id);
+          let classification: DependencyStatus = { status: "unverified" };
+          if (content.kind === "issue") {
+            if (content.state === "closed") {
+              classification = { status: "closed" };
+            } else if (id === "I_226" || id === "I_repo_122") {
+              classification = { status: "blocked", open_blockers: 1 };
+            } else if (id !== "I_223") {
+              classification = content.assignees.length
+                ? { status: "assigned", assignees: content.assignees.length }
+                : { status: "available" };
+            }
+          }
+          return { id, classification };
+        }),
+        warning: null,
+      };
+    },
     get_issue_dependencies: (args): DependencyPage => {
       const incoming = args.direction === "blocked_by";
       const source = incoming ? "dependent" : "blocker";
@@ -1420,6 +1459,9 @@ export function installMockBackend(scenario: Scenario) {
     { shouldMockEvents: true },
   );
   const backend = {
+    setDependencyBoardOffline: (offline: boolean) => {
+      dependencyBoardOffline = offline;
+    },
     setRepositoryOffline: (offline: boolean) => {
       repositoryOffline = offline;
     },
