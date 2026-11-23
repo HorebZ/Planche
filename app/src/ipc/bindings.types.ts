@@ -135,6 +135,9 @@ export const commands = {
 	outcome: PublicationOutcome | null,
 } | null>("issue_publication", { account, key, change }),
 	getSubIssues: (account: UserId, content: ContentId, after: string | null) => __TAURI_INVOKE<SubIssuePage>("get_sub_issues", { account, content, after }),
+	getIssueDependencies: (account: UserId, content: ContentId, direction: DependencyDirection, after: string | null) => __TAURI_INVOKE<DependencyPage>("get_issue_dependencies", { account, content, direction, after }),
+	findIssueDependencies: (account: UserId, repository: string | null, query: string) => __TAURI_INVOKE<DependencyIssue[]>("find_issue_dependencies", { account, repository, query }),
+	issueDependencyPending: (account: UserId, content: ContentId) => __TAURI_INVOKE<boolean>("issue_dependency_pending", { account, content }),
 	findProjectItems: (account: UserId, repository: string | null, query: string) => __TAURI_INVOKE<ProjectItemChoice[]>("find_project_items", { account, repository, query }),
 	resolveSubIssueCandidate: (account: UserId, url: string) => __TAURI_INVOKE<SubIssueCandidate>("resolve_sub_issue_candidate", { account, url }),
 	subIssueChangePending: (account: UserId, content: ContentId) => __TAURI_INVOKE<boolean>("sub_issue_change_pending", { account, content }),
@@ -317,6 +320,28 @@ export type CommentSubmission = {
 /**  Node ID of the item content, an `Issue`, `PullRequest` or `DraftIssue`. */
 export type ContentId = string;
 
+export type DependencyChange = {
+	direction: DependencyDirection,
+	other: ContentId,
+	add: boolean,
+};
+
+export type DependencyDirection = "blocked_by" | "blocking";
+
+export type DependencyIssue = {
+	issue: RelatedIssue,
+	state: IssueState,
+	can_manage: boolean,
+};
+
+export type DependencyPage = {
+	issues: DependencyIssue[],
+	total: number,
+	inaccessible: boolean,
+	next_cursor: string | null,
+	can_manage: boolean,
+};
+
 export type DeviceCode = {
 	user_code: string,
 	interval: number,
@@ -368,6 +393,7 @@ export type IssueActivity = {
 };
 
 export type IssueChange = {
+	dependencies_changed: boolean,
 	labels: IssueLabelChange | null,
 	state_changed: boolean,
 	account: UserId,
@@ -397,7 +423,7 @@ export type IssueDescription = {
 	error: string | null,
 };
 
-export type IssueIntent = { type: "set_organization_priority"; content_id: ContentId; field_id: FieldId; to: OptionId | null } | { type: "edit_labels"; content_id: ContentId; add: Label[]; remove: string[] } | { type: "set_state"; content_id: ContentId; target: IssueStateTarget } | { type: "update_body"; content_id: ContentId; body: string } | { type: "add_comment"; content_id: ContentId; request_id: string; body: string } | { type: "set_assignees"; content_id: ContentId; add: User[]; remove: User[] } | { type: "publish"; content_id: ContentId; action: Publication } | { type: "change_sub_issue"; content_id: ContentId; change: SubIssueChange } | { type: "delete_issue"; content_id: ContentId; confirmation: IssueDeletionConfirmation; probe?: IssueDeletionProbe | null };
+export type IssueIntent = { type: "change_dependency"; content_id: ContentId; change: DependencyChange } | { type: "set_organization_priority"; content_id: ContentId; field_id: FieldId; to: OptionId | null } | { type: "edit_labels"; content_id: ContentId; add: Label[]; remove: string[] } | { type: "set_state"; content_id: ContentId; target: IssueStateTarget } | { type: "update_body"; content_id: ContentId; body: string } | { type: "add_comment"; content_id: ContentId; request_id: string; body: string } | { type: "set_assignees"; content_id: ContentId; add: User[]; remove: User[] } | { type: "publish"; content_id: ContentId; action: Publication } | { type: "change_sub_issue"; content_id: ContentId; change: SubIssueChange } | { type: "delete_issue"; content_id: ContentId; confirmation: IssueDeletionConfirmation; probe?: IssueDeletionProbe | null };
 
 export type IssueLabelCatalog = { status: "ready"; labels: Label[] } | { status: "read_only" } | { status: "unavailable" };
 

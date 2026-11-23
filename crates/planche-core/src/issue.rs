@@ -28,6 +28,7 @@ use deletion::{IssueDeletionConfirmation, IssueDeletionProbe};
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct IssueChange {
+    pub dependencies_changed: bool,
     pub labels: Option<labels::IssueLabelChange>,
     pub state_changed: bool,
     pub account: UserId,
@@ -144,6 +145,10 @@ pub fn spawn(
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum IssueIntent {
+    ChangeDependency {
+        content_id: ContentId,
+        change: dependencies::DependencyChange,
+    },
     SetOrganizationPriority {
         content_id: ContentId,
         field_id: crate::domain::FieldId,
@@ -191,6 +196,8 @@ pub enum IssueIntent {
 #[path = "issue.state.rs"]
 pub mod state;
 
+#[path = "issue.dependencies.rs"]
+pub mod dependencies;
 #[path = "issue.labels.rs"]
 pub mod labels;
 #[path = "issue.priority.rs"]
@@ -199,7 +206,8 @@ pub mod priority;
 impl IssueIntent {
     pub fn content_id(&self) -> &ContentId {
         match self {
-            Self::SetOrganizationPriority { content_id, .. }
+            Self::ChangeDependency { content_id, .. }
+            | Self::SetOrganizationPriority { content_id, .. }
             | Self::EditLabels { content_id, .. }
             | Self::SetState { content_id, .. }
             | Self::SetAssignees { content_id, .. }
@@ -228,7 +236,8 @@ impl IssueIntent {
 
         match self {
             Self::EditLabels { add, remove, .. } => labels::apply(current_labels, add, remove),
-            Self::SetOrganizationPriority { .. }
+            Self::ChangeDependency { .. }
+            | Self::SetOrganizationPriority { .. }
             | Self::SetState { .. }
             | Self::AddComment { .. }
             | Self::UpdateBody { .. }
@@ -248,6 +257,13 @@ impl IssueIntent {
     }
 
     pub fn to_operations(&self) -> Vec<Operation> {
+        if let Self::ChangeDependency { content_id, change } = self {
+            return vec![Operation::ChangeIssueDependency {
+                content: content_id.clone(),
+                change: change.clone(),
+            }];
+        }
+
         if let Self::SetOrganizationPriority {
             content_id,
             field_id,

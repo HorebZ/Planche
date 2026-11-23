@@ -32,7 +32,17 @@ export function IssueStateAction({
     enabled: Boolean(issue),
     networkMode: "always",
     refetchOnMount: "always",
-    queryFn: () => commands.issueStatePending(account, content),
+    refetchInterval: (query) => (query.state.data === true ? 1000 : false),
+    queryFn: async ({ signal }) => {
+      const queued = await commands.issueStatePending(account, content);
+      signal.throwIfAborted();
+
+      if (!queued && client.getQueryData(key) === true) {
+        void client.invalidateQueries({ queryKey: ["issue", "github.com", account, content] });
+        void client.invalidateQueries({ queryKey: ["issue-dependencies", account] });
+      }
+      return queued;
+    },
   });
   const change = useMutation({
     networkMode: "always",

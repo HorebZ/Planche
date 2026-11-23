@@ -1,0 +1,56 @@
+fragment DependencyReference on Issue {
+  __typename
+  id title number url state viewerCanUpdateMetadata
+  repository { nameWithOwner }
+}
+
+query IssueDependencyPage($id: ID!, $after: String, $incoming: Boolean!) {
+  viewer { id }
+  node(id: $id) {
+    __typename
+    ... on Issue {
+      id viewerCanUpdateMetadata
+      issueDependenciesSummary { totalBlockedBy totalBlocking }
+      blockedBy(first: 30, after: $after) @include(if: $incoming) {
+        totalCount
+        nodes { ...DependencyReference }
+        pageInfo { hasNextPage endCursor }
+      }
+      blocking(first: 30, after: $after) @skip(if: $incoming) {
+        totalCount
+        nodes { ...DependencyReference }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }
+}
+
+query IssueDependencyReferences($ids: [ID!]!) {
+  viewer { id }
+  nodes(ids: $ids) {
+    __typename
+    ... on Issue {
+      ...DependencyReference
+      issueDependenciesSummary { blockedBy blocking }
+    }
+  }
+}
+
+fragment DependencyReceipt on Issue {
+  id
+  issueDependenciesSummary { blockedBy blocking }
+}
+
+mutation AddIssueDependency($dependent: ID!, $blocker: ID!) {
+  addBlockedBy(input: { issueId: $dependent, blockingIssueId: $blocker }) {
+    issue { ...DependencyReceipt }
+    blockingIssue { ...DependencyReceipt }
+  }
+}
+
+mutation RemoveIssueDependency($dependent: ID!, $blocker: ID!) {
+  removeBlockedBy(input: { issueId: $dependent, blockingIssueId: $blocker }) {
+    issue { ...DependencyReceipt }
+    blockingIssue { ...DependencyReceipt }
+  }
+}

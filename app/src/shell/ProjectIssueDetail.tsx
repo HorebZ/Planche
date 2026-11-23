@@ -14,6 +14,7 @@ import { notify } from "@/components/ui/toast";
 import { type Board, commands, type ViewId } from "@/ipc/bindings.types";
 import { errorMessage, projectQuery } from "@/ipc/queries";
 import { IssueDeletionAction } from "./IssueDeletion";
+import { IssueDependencies } from "./IssueDependencies";
 import { IssueLabelsAction } from "./IssueLabels";
 import { IssuePriorityAction } from "./IssuePriority";
 import { IssuePublication } from "./IssuePublication";
@@ -228,6 +229,13 @@ function ProjectDetail({ board, account, offline, viewId = null, contextNotice, 
             repository={card.repo}
             offline={offline}
             summary={card.details?.sub_issues}
+          />
+          <IssueDependencies
+            key={`dependency:${card.id}`}
+            account={account}
+            content={card.id}
+            repository={card.repo}
+            offline={offline}
           />
           <IssueActivity
             account={account}

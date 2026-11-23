@@ -67,6 +67,7 @@ pub fn relay(app: AppHandle, project: ProjectId, mut events: Receiver<SyncEvent>
                 SyncEvent::MutationOk(mutation) => {
                     if let Some((account, content)) = mutation.issue_state {
                         let _ = IssueChanged(planche_core::issue::IssueChange {
+                            dependencies_changed: false,
                             labels: None,
                             account,
                             content,
@@ -85,6 +86,7 @@ pub fn relay(app: AppHandle, project: ProjectId, mut events: Receiver<SyncEvent>
                 SyncEvent::MutationFailed { mutation, error } => {
                     if let Some((account, content)) = mutation.issue_state {
                         let _ = IssueChanged(planche_core::issue::IssueChange {
+                            dependencies_changed: false,
                             labels: None,
                             account,
                             content,

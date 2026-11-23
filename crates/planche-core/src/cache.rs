@@ -44,6 +44,8 @@ const MIGRATIONS: &[&str] = &[
 
 #[path = "cache/deletion.rs"]
 mod deletion;
+#[path = "cache/dependencies.rs"]
+mod dependencies;
 #[path = "cache/issue_labels.rs"]
 mod issue_labels;
 #[path = "cache/issue_state.rs"]
@@ -1072,6 +1074,18 @@ impl Cache {
             return Err(Error::IssueDeletion(
                 "This issue already has a queued deletion.".into(),
             ));
+        }
+
+        if let IssueIntent::ChangeDependency { content_id, change } = intent {
+            let (dependent, blocker) = change.endpoints(content_id)?;
+            if deletion::is_deleted(&tx, &change.other)?
+                || dependencies::pending(&tx, account, dependent)?
+                || dependencies::pending(&tx, account, blocker)?
+            {
+                return Err(Error::IssueDependency(
+                    "A related issue was deleted or has a dependency change pending.".into(),
+                ));
+            }
         }
 
         if matches!(intent, IssueIntent::ChangeSubIssue { .. })

@@ -208,7 +208,7 @@ fn from_node<T: serde::de::DeserializeOwned>(node: serde_json::Value) -> Result<
     serde_json::from_value(node).map_err(|error| Error::Decode(error.to_string()))
 }
 
-fn related(issue: wire::RelatedIssueNode) -> Result<RelatedIssue> {
+pub(super) fn related(issue: wire::RelatedIssueNode) -> Result<RelatedIssue> {
     let repository = issue.repository.name_with_owner;
     crate::repositories::repository_reference(&repository)?;
     if issue.id.is_empty()

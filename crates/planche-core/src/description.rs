@@ -308,7 +308,9 @@ impl Descriptions {
         if !issue.permissions.is_some_and(|permissions| match intent {
             IssueIntent::SetAssignees { .. } => permissions.assign,
             // Organization fields require GitHub's metadata permission, checked against the live field.
-            IssueIntent::SetOrganizationPriority { .. } => true,
+            IssueIntent::SetOrganizationPriority { .. } | IssueIntent::ChangeDependency { .. } => {
+                true
+            }
             IssueIntent::EditLabels { .. } => permissions.label,
             IssueIntent::SetState { target, .. } => match &issue.content {
                 ItemContent::Issue { state, .. } if *state != target.state() => {
@@ -471,6 +473,7 @@ impl Descriptions {
                     },
                 })?;
                 changed(crate::issue::IssueChange {
+                    dependencies_changed: false,
                     labels: Some(labels),
                     state_changed: false,
                     account: account.clone(),
@@ -494,6 +497,35 @@ impl Descriptions {
                     }
                 }
 
+                if let Operation::ChangeIssueDependency { content, change } = &operation {
+                    let result = remote.change_dependency(account, content, change).await;
+                    let error = self.in_session(cache, &session, |cache| match result {
+                        Ok(counts) => {
+                            cache.finish_dependency_change(mutation.seq, account, counts)?;
+                            Ok(None)
+                        }
+                        Err(error) if error.is_transient() => {
+                            cache.release(mutation.seq, &error.to_string())?;
+                            Err(error)
+                        }
+                        Err(error) => {
+                            cache.remove(mutation.seq)?;
+                            Ok(Some(error.to_string()))
+                        }
+                    })?;
+                    changed(crate::issue::IssueChange {
+                        dependencies_changed: true,
+                        labels: None,
+                        state_changed: false,
+                        account: account.clone(),
+                        content: content.clone(),
+                        error,
+                        sub_issues_changed: false,
+                        deleted: None,
+                    });
+                    continue 'queue;
+                }
+
                 if let Operation::PublishIssue { action } = &operation {
                     let project = self.in_session(cache, &session, |cache| {
                         action
@@ -510,6 +542,7 @@ impl Descriptions {
                         cache.finish_publication(mutation.seq, &outcome)
                     })?;
                     changed(crate::issue::IssueChange {
+                        dependencies_changed: false,
                         labels: None,
                         state_changed: false,
                         account: account.clone(),
@@ -562,6 +595,7 @@ impl Descriptions {
                         return result;
                     }
                     changed(crate::issue::IssueChange {
+                        dependencies_changed: false,
                         labels: None,
                         account: account.clone(),
                         content: work.content,
@@ -611,6 +645,7 @@ impl Descriptions {
                     }
 
                     changed(crate::issue::IssueChange {
+                        dependencies_changed: false,
                         labels: None,
                         state_changed: false,
                         account: account.clone(),
@@ -705,6 +740,7 @@ impl Descriptions {
                     cache.release(mutation.seq, &error.to_string())?;
                     if matches!(mutation.intent, IssueIntent::AddComment { .. }) {
                         changed(crate::issue::IssueChange {
+                            dependencies_changed: false,
                             labels: None,
                             state_changed: false,
                             account: account.clone(),
@@ -728,6 +764,7 @@ impl Descriptions {
 
             drop(cache);
             changed(crate::issue::IssueChange {
+                dependencies_changed: false,
                 labels: None,
                 state_changed: false,
                 account: account.clone(),

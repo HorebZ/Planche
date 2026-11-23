@@ -41,6 +41,7 @@ impl Cache {
              OR json_extract(issue_state_work, '$.content') = ?1
              OR json_extract(intent, '$.card.id') = ?1
              OR json_extract(intent, '$.change.child') = ?1
+             OR json_extract(intent, '$.change.other') = ?1
              OR json_extract(intent, '$.change.anchor') = ?1
              OR json_extract(intent, '$.action.parent_id') = ?1
              OR json_extract(intent, '$.action.issue.id') = ?1

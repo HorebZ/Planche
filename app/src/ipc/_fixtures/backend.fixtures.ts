@@ -10,6 +10,8 @@ import type {
   AuthStatus,
   Board,
   CommentSubmission,
+  DependencyIssue,
+  DependencyPage,
   Intent,
   IssueActivity,
   IssueDescription,
@@ -258,6 +260,52 @@ export function installMockBackend(scenario: Scenario) {
   const projectPriorities = new Map<string, string | null>();
   const organizationPriorities = new Map<string, string | null>();
   const pendingPriorities = new Set<string>();
+  const pendingDependencies = new Set<string>();
+  const dependencyIssues: DependencyIssue[] = [
+    {
+      issue: {
+        ...relatedIssue(901, "Publish API"),
+        repository: "example/api",
+        url: "https://github.com/example/api/issues/901",
+      },
+      state: "open",
+      can_manage: true,
+    },
+    {
+      issue: {
+        ...relatedIssue(902, "Approve release"),
+        repository: "example/api",
+        url: "https://github.com/example/api/issues/902",
+      },
+      state: "closed",
+      can_manage: true,
+    },
+    {
+      issue: {
+        ...relatedIssue(903, "Update documentation"),
+        repository: "example/api",
+        url: "https://github.com/example/api/issues/903",
+      },
+      state: "open",
+      can_manage: true,
+    },
+    {
+      issue: {
+        ...relatedIssue(904, "Roll out to customers"),
+        repository: "example/api",
+        url: "https://github.com/example/api/issues/904",
+      },
+      state: "open",
+      can_manage: false,
+    },
+  ];
+  let dependencies = scenario.startsWith("dependencies")
+    ? [
+        { dependent: "I_226", blocker: "I_901" },
+        { dependent: "I_226", blocker: "I_902" },
+        { dependent: "I_904", blocker: "I_226" },
+      ]
+    : [];
   const pendingStates = new Set<string>();
   const mappings = new Map<string, IssueStatusMapping[]>();
   const changeState = (content: string, target: IssueStateTarget) => {
@@ -274,17 +322,36 @@ export function installMockBackend(scenario: Scenario) {
         issue.state = state;
       }
     }
+    const dependency = dependencyIssues.find((entry) => entry.issue.id === content);
+    if (dependency) {
+      dependency.state = state;
+    }
     pendingStates.delete(content);
     return emit("issue-changed", { account: auth.id, content, state_changed: true, error: null });
   };
 
   const issueFor = (content: string) => {
+    const ref = dependencyIssues.find((entry) => entry.issue.id === content);
+    const related = ref
+      ? {
+          kind: "issue" as const,
+          id: ref.issue.id,
+          title: ref.issue.title,
+          number: ref.issue.number,
+          url: ref.issue.url,
+          repo: ref.issue.repository,
+          state: ref.state,
+          assignees: [],
+          labels: [],
+        }
+      : undefined;
     const record = issueRecord({
       content:
         board?.columns
           .flatMap((column) => column.cards)
           .find((card) => card.kind === "issue" && card.id === content) ??
         repositorySource.find(({ issue }) => issue.id === content)?.issue ??
+        related ??
         issueRecord().content,
     });
     if (record.permissions && record.content.kind === "issue") {
@@ -703,7 +770,9 @@ export function installMockBackend(scenario: Scenario) {
 
       return card?.kind === "issue"
         ? card.id
-        : (repositorySource.find(({ issue }) => issue.url === args.url)?.issue.id ?? null);
+        : (repositorySource.find(({ issue }) => issue.url === args.url)?.issue.id ??
+            dependencyIssues.find((entry) => entry.issue.url === args.url)?.issue.id ??
+            null);
     },
     cached_issue: (args) =>
       descriptionDenied || deletedIssues.has(String(args.content))
@@ -791,6 +860,35 @@ export function installMockBackend(scenario: Scenario) {
       return structuredClone(mappings.get(key) ?? []);
     },
     issue_deletion_pending: (args) => pendingDeletions.has(String(args.content)),
+    get_issue_dependencies: (args): DependencyPage => {
+      const incoming = args.direction === "blocked_by";
+      const source = incoming ? "dependent" : "blocker";
+      const target = incoming ? "blocker" : "dependent";
+      const entries = dependencies
+        .filter((pair) => pair[source] === args.content)
+        .flatMap((pair) => dependencyIssues.find((entry) => entry.issue.id === pair[target]) ?? []);
+      const start = Number(args.after ?? 0);
+      const hidden = scenario.startsWith("dependencies") && args.content === "I_226" && incoming;
+      return {
+        issues: structuredClone(entries.slice(start, start + 1)),
+        total: entries.length + Number(hidden),
+        inaccessible: hidden && start + 1 >= entries.length,
+        next_cursor: start + 1 < entries.length ? String(start + 1) : null,
+        can_manage: true,
+      };
+    },
+    find_issue_dependencies: (args) => {
+      const query = String(args.query);
+      return structuredClone(
+        dependencyIssues.filter(
+          ({ issue }) =>
+            (args.repository === null && issue.url === query) ||
+            (issue.repository === args.repository &&
+              issue.title.toLowerCase().includes(query.toLowerCase())),
+        ),
+      );
+    },
+    issue_dependency_pending: (args) => pendingDependencies.has(String(args.content)),
     resolve_sub_issue_candidate: (args) => {
       const issue = references.find((issue) => issue.url === args.url);
       if (!issue) {
@@ -878,6 +976,31 @@ export function installMockBackend(scenario: Scenario) {
     },
     dispatch_issue_intent: (args) => {
       const intent = args.intent as IssueIntent;
+      if (intent.type === "change_dependency") {
+        const { content_id: content, change } = intent;
+        const dependent = change.direction === "blocked_by" ? content : change.other;
+        const blocker = change.direction === "blocked_by" ? change.other : content;
+        pendingDependencies.add(content);
+        setTimeout(() => {
+          const refused = scenario === "dependencies-refused";
+          if (!refused) {
+            dependencies = dependencies.filter(
+              (pair) => pair.dependent !== dependent || pair.blocker !== blocker,
+            );
+            if (change.add) {
+              dependencies.push({ dependent, blocker });
+            }
+          }
+          pendingDependencies.delete(content);
+          void emit("issue-changed", {
+            account: args.account,
+            content,
+            dependencies_changed: true,
+            error: refused ? "GitHub refused this dependency change" : null,
+          });
+        }, 320);
+        return { type: "accepted", seq: ++dispatchSeq };
+      }
       if (intent.type === "set_organization_priority") {
         const content = intent.content_id;
         pendingPriorities.add(content);

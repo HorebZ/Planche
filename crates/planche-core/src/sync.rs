@@ -21,6 +21,7 @@ use crate::github::GithubClient;
 use crate::github::ops::{self, ItemsPage};
 use crate::intent::{Intent, Operation, Placement, to_operations};
 use crate::issue::deletion::{IssueDeletionConfirmation, IssueDeletionProbe};
+use crate::issue::dependencies::{DependencyChange, DependencyCounts};
 use crate::issue::priority::PrioritySource;
 use crate::issue::publication::{Publication, PublicationOutcome};
 
@@ -34,6 +35,19 @@ use crate::issue::state::{IssueStateTarget, ObservedIssueState};
 
 /// The GitHub calls the engine makes. Tests swap in a fake.
 pub trait Remote: Send + Sync + 'static {
+    fn change_dependency(
+        &self,
+        _account: &UserId,
+        _content: &ContentId,
+        _change: &DependencyChange,
+    ) -> impl Future<Output = Result<Vec<DependencyCounts>>> + Send {
+        async {
+            Err(Error::IssueDependency(
+                "Issue dependencies are unavailable on this remote.".into(),
+            ))
+        }
+    }
+
     fn organization_priority(
         &self,
         _account: &UserId,
@@ -186,6 +200,15 @@ pub trait Remote: Send + Sync + 'static {
 }
 
 impl Remote for GithubClient {
+    fn change_dependency(
+        &self,
+        account: &UserId,
+        content: &ContentId,
+        change: &DependencyChange,
+    ) -> impl Future<Output = Result<Vec<DependencyCounts>>> + Send {
+        ops::change_dependency(self, account, content, change)
+    }
+
     fn organization_priority(
         &self,
         account: &UserId,

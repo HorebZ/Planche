@@ -30,6 +30,7 @@ pub struct GithubClient {
 }
 
 pub(crate) struct Reply<T> {
+    partial: bool,
     pub data: T,
     /// The `x-oauth-scopes` header. Fine-grained tokens do not send it.
     pub scopes: Option<String>,
@@ -152,6 +153,8 @@ impl GithubClient {
                 | "IssueLabels"
                 | "AddIssueLabels"
                 | "RemoveIssueLabels"
+                | "AddIssueDependency"
+                | "RemoveIssueDependency"
                 | "SetOrganizationIssuePriority"
                 | "IssueStateTarget"
                 | "CloseIssue"
@@ -170,6 +173,8 @@ impl GithubClient {
                 operation,
                 "Issue"
                     | "OrganizationIssuePriority"
+                    | "IssueDependencyPage"
+                    | "IssueDependencyReferences"
                     | "IssueReference"
                     | "IssueDescription"
                     | "IssueActivity"
@@ -211,12 +216,25 @@ impl GithubClient {
         variables: Value,
         missing: &[&[&str]],
     ) -> Result<Reply<T>> {
+        self.query_allow(operation, document, variables, |error| {
+            missing_path(error, missing)
+        })
+        .await
+    }
+
+    async fn query_allow<T: DeserializeOwned>(
+        &self,
+        operation: &str,
+        document: &str,
+        variables: Value,
+        allowed: impl Fn(&ResponseError) -> bool,
+    ) -> Result<Reply<T>> {
         let request = self.http.post(GRAPHQL_ENDPOINT).json(
             &json!({ "query": document, "operationName": operation, "variables": variables }),
         );
         let token = self.operation_token(operation)?;
         let (headers, body) = self.send(request, token).await?;
-        let (data, rate_limit) = decode_with_missing::<T>(&body, missing)?;
+        let (data, rate_limit, partial) = decode_allow::<T>(&body, allowed)?;
 
         self.record(
             rate_limit,
@@ -226,6 +244,7 @@ impl GithubClient {
 
         Ok(Reply {
             data,
+            partial,
             scopes: header_str(&headers, "x-oauth-scopes").map(str::to_owned),
         })
     }
@@ -319,27 +338,34 @@ fn decode_with_missing<T: DeserializeOwned>(
     body: &str,
     missing: &[&[&str]],
 ) -> Result<(T, Option<RateLimit>)> {
+    decode_allow(body, |error| missing_path(error, missing)).map(|(data, limit, _)| (data, limit))
+}
+
+fn missing_path(entry: &ResponseError, missing: &[&[&str]]) -> bool {
+    entry.error.kind.as_deref() == Some("NOT_FOUND")
+        && entry.path.as_ref().is_some_and(|path| {
+            missing.iter().any(|allowed| {
+                path.len() == allowed.len()
+                    && path
+                        .iter()
+                        .zip(*allowed)
+                        .all(|(step, expected)| step.as_str() == Some(expected))
+            })
+        })
+}
+
+fn decode_allow<T: DeserializeOwned>(
+    body: &str,
+    allowed: impl Fn(&ResponseError) -> bool,
+) -> Result<(T, Option<RateLimit>, bool)> {
     let envelope: Envelope =
         serde_json::from_str(body).map_err(|e| Error::Decode(e.to_string()))?;
-
-    if let Some(errors) = envelope.errors.filter(|e| !e.is_empty()) {
-        let accepted = errors.iter().all(|entry| {
-            entry.error.kind.as_deref() == Some("NOT_FOUND")
-                && entry.path.as_ref().is_some_and(|path| {
-                    missing.iter().any(|allowed| {
-                        path.len() == allowed.len()
-                            && path
-                                .iter()
-                                .zip(*allowed)
-                                .all(|(step, expected)| step.as_str() == Some(expected))
-                    })
-                })
-        });
-        if !accepted {
-            return Err(Error::GitHub(
-                errors.into_iter().map(|entry| entry.error).collect(),
-            ));
-        }
+    let errors = envelope.errors.unwrap_or_default();
+    let partial = !errors.is_empty();
+    if !errors.iter().all(allowed) {
+        return Err(Error::GitHub(
+            errors.into_iter().map(|entry| entry.error).collect(),
+        ));
     }
 
     let data = envelope
@@ -350,7 +376,7 @@ fn decode_with_missing<T: DeserializeOwned>(
         .and_then(|r| RateLimit::deserialize(r).ok());
     let data = T::deserialize(data).map_err(|e| Error::Decode(e.to_string()))?;
 
-    Ok((data, rate_limit))
+    Ok((data, rate_limit, partial))
 }
 
 fn network_error(error: reqwest::Error) -> Error {

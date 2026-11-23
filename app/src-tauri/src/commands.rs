@@ -17,6 +17,7 @@ use planche_core::domain::{
 use planche_core::error::Error;
 use planche_core::github::{GithubClient, ops};
 use planche_core::intent::Intent;
+use planche_core::issue::dependencies::{DependencyDirection, DependencyIssue, DependencyPage};
 use planche_core::issue::labels::{CachedIssueLabels, IssueLabelCatalog, IssueLabelChange};
 use planche_core::issue::priority::PrioritySource;
 use planche_core::issue::publication::{Publication, PublicationChange, PublicationReceipt};
@@ -874,6 +875,7 @@ pub fn dispatch_issue_intent(
         }
 
         let _ = events::IssueChanged(IssueChange {
+            dependencies_changed: false,
             labels: None,
             state_changed: false,
             account,
@@ -886,6 +888,58 @@ pub fn dispatch_issue_intent(
     }
 
     Ok(outcome)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn get_issue_dependencies(
+    core: State<'_, Core>,
+    account: UserId,
+    content: ContentId,
+    direction: DependencyDirection,
+    after: Option<String>,
+) -> Result<DependencyPage> {
+    let client = core.client()?;
+    Ok(core
+        .descriptions
+        .read_for_account(
+            &account,
+            ops::dependency_page(&client, &account, &content, direction, after.as_deref()),
+        )
+        .await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn find_issue_dependencies(
+    core: State<'_, Core>,
+    account: UserId,
+    repository: Option<String>,
+    query: String,
+) -> Result<Vec<DependencyIssue>> {
+    let client = core.client()?;
+    Ok(core
+        .descriptions
+        .read_for_account(
+            &account,
+            ops::find_dependencies(&client, &account, repository.as_deref(), &query),
+        )
+        .await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn issue_dependency_pending(
+    core: State<'_, Core>,
+    account: UserId,
+    content: ContentId,
+) -> Result<bool> {
+    Ok(core
+        .descriptions
+        .read_for_account(&account, async {
+            core.cache().dependency_pending(&account, &content)
+        })
+        .await?)
 }
 
 #[tauri::command]
@@ -1067,6 +1121,7 @@ pub async fn refresh_issue_label_catalog(
     };
     if labels.is_some() {
         let _ = events::IssueChanged(IssueChange {
+            dependencies_changed: false,
             labels,
             account,
             content,

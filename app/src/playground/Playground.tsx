@@ -3,6 +3,7 @@ import { BoardSection } from "./sections/board";
 import { ButtonsSection } from "./sections/buttons";
 import { ControlsSection } from "./sections/controls";
 import { IssueDeletionPreview } from "./sections/issue-deletion";
+import { IssueDependenciesPreview } from "./sections/issue-dependencies";
 import { IssueLabelsPreview } from "./sections/issue-labels";
 import { IssuePriorityPreview } from "./sections/issue-priority";
 import { IssuePublicationSection } from "./sections/issue-publication";
@@ -25,6 +26,7 @@ const sections = [
   { id: "sub-issues", Component: SubIssuesPreview },
   { id: "project-membership", Component: ProjectMembershipPreview },
   { id: "issue-deletion", Component: IssueDeletionPreview },
+  { id: "issue-dependencies", Component: IssueDependenciesPreview },
   { id: "issue-labels", Component: IssueLabelsPreview },
   { id: "issue-priority", Component: IssuePriorityPreview },
   { id: "issue-state", Component: IssueStatePreview },

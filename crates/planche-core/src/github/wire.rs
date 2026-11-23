@@ -963,3 +963,57 @@ pub(super) struct SetOrganizationPriorityData {
 pub(super) struct SetOrganizationPriorityPayload {
     pub issue: Option<NodeId>,
 }
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct DependencyPageNode {
+    pub id: String,
+    pub viewer_can_update_metadata: Option<bool>,
+    pub issue_dependencies_summary: DependencyTotals,
+    pub blocked_by: Option<Connection<DependencyIssueNode>>,
+    pub blocking: Option<Connection<DependencyIssueNode>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct DependencyTotals {
+    pub total_blocked_by: u32,
+    pub total_blocking: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct DependencyIssueNode {
+    #[serde(flatten)]
+    pub reference: RelatedIssueNode,
+    pub state: IssueState,
+    pub viewer_can_update_metadata: Option<bool>,
+    pub issue_dependencies_summary: Option<DependenciesSummary>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct DependencyReferencesData {
+    pub viewer: DescriptionViewer,
+    pub nodes: Vec<Option<serde_json::Value>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct DependencyMutationData {
+    pub add_blocked_by: Option<DependencyMutation>,
+    pub remove_blocked_by: Option<DependencyMutation>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct DependencyMutation {
+    pub issue: Option<DependencyReceipt>,
+    pub blocking_issue: Option<DependencyReceipt>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct DependencyReceipt {
+    pub id: String,
+    pub issue_dependencies_summary: DependenciesSummary,
+}

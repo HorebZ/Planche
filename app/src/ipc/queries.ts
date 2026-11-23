@@ -191,6 +191,7 @@ export function createQueryClient() {
       "repository-shortcuts",
       "issue-publication",
       "sub-issues",
+      "issue-dependencies",
       "issue-deletion",
       "issue-labels",
       "issue-state",
@@ -329,6 +330,7 @@ function removeIssueAccess(client: QueryClient, account: string, content: string
   void client.cancelQueries({ queryKey: comments }, { revert: false, silent: true });
   client.setQueryData(comments, []);
   void client.resetQueries({ queryKey: ["sub-issues", account, content] });
+  void client.resetQueries({ queryKey: dependencyKey(account, content) });
   void client.invalidateQueries({
     queryKey: ["repository-issues", account],
     predicate: (query) => source === "deletion" || query.queryKey.at(-1) === "cached",
@@ -345,6 +347,9 @@ function forgetIssueLabelCatalog(client: QueryClient, account: string, content: 
   client.setQueryData([...key, "cached"], { catalog: null, pending: false });
   client.setQueryData([...key, "fresh"], { status: "read_only" });
 }
+
+export const dependencyKey = (account: string, content: string) =>
+  ["issue-dependencies", account, content] as const;
 
 export const organizationPriorityKey = (account: string, content: string) =>
   ["organization-priority", account, content] as const;
@@ -646,8 +651,14 @@ export async function listenToCore(client: QueryClient) {
       void client.invalidateQueries({
         queryKey: ["repository-issues", payload.account],
         predicate: (query) =>
-          Boolean(payload.labels) || payload.state_changed || query.queryKey.at(-1) === "cached",
+          Boolean(payload.labels) ||
+          payload.dependencies_changed ||
+          payload.state_changed ||
+          query.queryKey.at(-1) === "cached",
       });
+      if (payload.dependencies_changed || payload.state_changed || payload.deleted) {
+        void client.invalidateQueries({ queryKey: ["issue-dependencies", payload.account] });
+      }
       if (payload.state_changed) {
         void client.invalidateQueries({ queryKey: ["sub-issues", payload.account] });
       }

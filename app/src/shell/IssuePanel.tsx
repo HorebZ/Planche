@@ -12,6 +12,7 @@ import type { ItemContent } from "@/ipc/bindings.types";
 import { cachedIssueQuery, errorMessage, issueQuery } from "@/ipc/queries";
 import { useUi } from "@/stores/ui";
 import { IssueDeletionAction } from "./IssueDeletion";
+import { IssueDependencies } from "./IssueDependencies";
 import { IssueLabelsAction } from "./IssueLabels";
 import { IssuePriorityAction } from "./IssuePriority";
 import { IssueStateAction } from "./IssueState";
@@ -108,6 +109,13 @@ export function IssuePanel({
             repository={issue.repo}
             offline={offline}
             summary={issue.details?.sub_issues}
+          />
+          <IssueDependencies
+            key={`dependency:${content}`}
+            account={account}
+            content={content}
+            repository={issue.repo}
+            offline={offline}
           />
           <IssueActivity
             account={account}

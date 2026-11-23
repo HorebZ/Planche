@@ -677,15 +677,23 @@ pub async fn items_page(
 mod issue_state;
 pub use issue_state::{issue_state, mapped_project_status, set_issue_state};
 
+#[path = "issue_dependencies.rs"]
+mod issue_dependencies;
 #[path = "issue_labels.rs"]
 mod issue_labels;
 #[path = "issue_priority.rs"]
 mod issue_priority;
+pub use issue_dependencies::{change as change_dependency, dependency_page, find_dependencies};
 pub use issue_labels::issue_labels;
 pub use issue_priority::organization_priority;
 
 pub async fn execute(client: &GithubClient, operation: &Operation) -> Result<Option<ItemId>> {
     let (name, variables) = match operation {
+        Operation::ChangeIssueDependency { .. } => {
+            return Err(Error::Decode(
+                "dependency writes require an authenticated issue pair".into(),
+            ));
+        }
         Operation::SetOrganizationPriority { content, field, to } => {
             issue_priority::set(client, content, field, to.as_ref()).await?;
             return Ok(None);
