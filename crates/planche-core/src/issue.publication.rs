@@ -10,6 +10,8 @@ pub enum Publication {
         repository: String,
         title: String,
         body: String,
+        #[serde(default)]
+        parent_id: Option<ContentId>,
     },
     Convert {
         repository: String,

@@ -18,10 +18,12 @@ import type {
   ProjectMeta,
   PublicationChange,
   PublicationReceipt,
+  RelatedIssue,
   RepositoryIssueFilter,
   RepositoryIssueShortcut,
   RepositoryIssues,
   SelectedRepository,
+  SubIssuePage,
   SyncPrefs,
 } from "../bindings.types";
 import { issueActivity } from "./activity.fixtures";
@@ -46,6 +48,7 @@ import {
   signedOut,
   statusFor,
 } from "./scenarios.fixtures";
+import { relatedIssue } from "./sub-issues.fixtures";
 import { updateStatus } from "./update.fixtures";
 import { user } from "./user.fixtures";
 
@@ -178,6 +181,27 @@ export function installMockBackend(scenario: Scenario) {
   let dispatchSeq = 0;
   const comments = new Map<string, CommentSubmission[]>();
   const publications = new Map<string, PublicationReceipt>();
+  const references = [
+    relatedIssue(223, "Column counter ignores filtered cards"),
+    relatedIssue(802, "Finish documentation"),
+    relatedIssue(803, "Check the keyboard"),
+    relatedIssue(804, "Publish the release"),
+    relatedIssue(805, "Add the new example"),
+    relatedIssue(806, "Previous parent"),
+  ];
+  const subIssues = new Map<string, RelatedIssue[]>([
+    ["I_223", [relatedIssue(226, "Show linked PRs in issue detail")]],
+    ["I_226", references.slice(1, 4)],
+    ["I_806", [references[4]]],
+  ]);
+  const subIssuePending = new Set<string>();
+  const parentOf = (child: string) => {
+    const parent = [...subIssues].find(([, children]) =>
+      children.some((issue) => issue.id === child),
+    );
+
+    return references.find((issue) => issue.id === parent?.[0]) ?? null;
+  };
   const commentSequences = new Map<string, number>();
   const activities = new Map<string, IssueActivity>();
   let failNextComment = false;
@@ -561,6 +585,30 @@ export function installMockBackend(scenario: Scenario) {
           },
     cached_issue_comments: (args) =>
       structuredClone(comments.get(`${args.account}:${args.content}`) ?? []),
+    get_sub_issues: (args): SubIssuePage => {
+      if (descriptionDenied) {
+        throw { kind: "NotFound", message: "Sub-issues are unavailable." } satisfies AppError;
+      }
+      const children = subIssues.get(String(args.content)) ?? [];
+      const start = Number(args.after ?? 0);
+
+      return {
+        parent: parentOf(String(args.content)),
+        children: children.slice(start, start + 2),
+        summary: { completed: 0, total: children.length },
+        next_cursor: children.length > start + 2 ? String(start + 2) : null,
+        can_manage: true,
+      };
+    },
+    sub_issue_change_pending: (args) => subIssuePending.has(String(args.content)),
+    resolve_sub_issue_candidate: (args) => {
+      const issue = references.find((issue) => issue.url === args.url);
+      if (!issue) {
+        throw { kind: "NotFound", message: "That issue is unavailable." } satisfies AppError;
+      }
+
+      return { issue, parent: parentOf(issue.id) };
+    },
     issue_publication: (args) => {
       const key = `${args.account}:${args.key}`;
       const existing = publications.get(key);
@@ -608,6 +656,21 @@ export function installMockBackend(scenario: Scenario) {
               void changed(action.project_id);
             }
           }
+          if (action.type === "create" && action.parent_id) {
+            const child = {
+              ...issue,
+              title: action.title,
+              number: 900,
+              repository: action.repository,
+            };
+            subIssues.set(action.parent_id, [...(subIssues.get(action.parent_id) ?? []), child]);
+            void emit("issue-changed", {
+              account: args.account,
+              content: action.parent_id,
+              error: null,
+              sub_issues_changed: true,
+            });
+          }
           publications.set(key, { action, outcome: { status: "published", issue, added: false } });
         }, 100);
       } else if (change?.type === "add" && existing?.outcome && "issue" in existing.outcome) {
@@ -625,6 +688,56 @@ export function installMockBackend(scenario: Scenario) {
     },
     dispatch_issue_intent: (args) => {
       const intent = args.intent as IssueIntent;
+      if (intent.type === "change_sub_issue") {
+        const { content_id: parent, change } = intent;
+        const original = subIssues.get(parent) ?? [];
+        const child = references.find((issue) => issue.id === change.child);
+        if (!child || subIssuePending.has(parent)) {
+          return {
+            type: "rejected",
+            error: { kind: "Invalid", message: "Sub-issue change unavailable." },
+          };
+        }
+        subIssuePending.add(parent);
+
+        setTimeout(() => {
+          if (scenario === "rollback") {
+            subIssuePending.delete(parent);
+            void emit("issue-changed", {
+              account: args.account,
+              content: parent,
+              error: "GitHub refused the sub-issue change",
+              sub_issues_changed: true,
+            });
+            return;
+          }
+          const children = original.filter((issue) => issue.id !== child.id);
+          if (change.type === "attach") {
+            if (change.expected_parent) {
+              subIssues.set(
+                change.expected_parent,
+                (subIssues.get(change.expected_parent) ?? []).filter(
+                  (issue) => issue.id !== child.id,
+                ),
+              );
+            }
+            children.push(child);
+          } else if (change.type === "move") {
+            const anchor = children.findIndex((issue) => issue.id === change.anchor);
+            children.splice(anchor + (change.before ? 0 : 1), 0, child);
+          }
+          subIssues.set(parent, children);
+          subIssuePending.delete(parent);
+          void emit("issue-changed", {
+            account: args.account,
+            content: parent,
+            error: null,
+            sub_issues_changed: true,
+          });
+        }, 100);
+
+        return { type: "accepted", seq: ++dispatchSeq };
+      }
       if (intent.type === "update_body") {
         if (descriptionDenied || !issueFor(intent.content_id).permissions?.update) {
           return { type: "rejected", error: { kind: "Invalid", message: "Editing unavailable" } };

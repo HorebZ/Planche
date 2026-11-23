@@ -11,6 +11,7 @@ import { notify } from "@/components/ui/toast";
 import type { ItemContent } from "@/ipc/bindings.types";
 import { cachedIssueQuery, errorMessage, issueQuery } from "@/ipc/queries";
 import { useUi } from "@/stores/ui";
+import { IssueSubIssues } from "./SubIssues";
 
 type RepositoryIssue = Extract<ItemContent, { kind: "issue" }>;
 
@@ -75,6 +76,14 @@ export function IssuePanel({
             content={content}
             sourceUrl={issue.url}
             offline={offline}
+          />
+          <IssueSubIssues
+            key={`${account}:${content}`}
+            account={account}
+            content={content}
+            repository={issue.repo}
+            offline={offline}
+            summary={issue.details?.sub_issues}
           />
           <IssueActivity
             account={account}

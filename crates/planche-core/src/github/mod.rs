@@ -145,6 +145,10 @@ impl GithubClient {
                 | "DraftIssuePublication"
                 | "CreateIssue"
                 | "ConvertDraftIssue"
+                | "SubIssueParent"
+                | "AddSubIssue"
+                | "RemoveSubIssue"
+                | "ReorderSubIssue"
         );
         if requires_issue_write && !self.can_write_issues() {
             return Err(Error::OAuth("This connection can only read public issues. Connect the GitHub App or use a PAT to update issues.".into()));
@@ -161,6 +165,8 @@ impl GithubClient {
                     | "RepositoryIssues"
                     | "RepositoryIssueOptions"
                     | "AssignableUsers"
+                    | "SubIssues"
+                    | "SubIssueCandidate"
             );
         Ok(if content {
             self.app_token.as_deref().unwrap_or(&self.token)

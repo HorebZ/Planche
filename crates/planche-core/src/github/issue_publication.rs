@@ -93,16 +93,31 @@ async fn publish(
     }
 
     let issue = match action {
-        Publication::Create { title, body, .. } => {
+        Publication::Create {
+            title,
+            body,
+            parent_id,
+            ..
+        } => {
             let response = client
                 .query::<wire::CreatedIssueData>(
                     DOCUMENT,
                     "CreateIssue",
-                    json!({ "repositoryId": repo.id, "title": title.trim(), "body": body }),
+                    json!({ "repositoryId": repo.id, "title": title.trim(), "body": body, "parentId": parent_id }),
                 )
                 .await
                 .map_err(mutation_error)?;
-            response.data.create_issue.issue
+            let issue = response.data.create_issue.issue;
+            if let Some(parent) = parent_id
+                && issue
+                    .parent
+                    .as_ref()
+                    .is_none_or(|node| node.id != parent.as_str())
+            {
+                return Err(PublishError::Uncertain);
+            }
+
+            issue
         }
         Publication::Convert {
             project_id,

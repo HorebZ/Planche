@@ -21,6 +21,17 @@ impl Descriptions {
         account: &UserId,
         fetch: impl Future<Output = Result<Option<ContentId>>>,
     ) -> Result<Option<ContentId>> {
+        match self.read_for_account(account, fetch).await {
+            Err(error) if access_denied(&error) => Ok(None),
+            result => result,
+        }
+    }
+
+    pub async fn read_for_account<T>(
+        &self,
+        account: &UserId,
+        fetch: impl Future<Output = Result<T>>,
+    ) -> Result<T> {
         let session = self
             .account
             .lock()
@@ -36,10 +47,7 @@ impl Descriptions {
             return Err(Error::NotSignedIn);
         }
 
-        match result {
-            Err(error) if access_denied(&error) => Ok(None),
-            result => result,
-        }
+        result
     }
 
     pub fn cached_activity(
@@ -261,9 +269,14 @@ impl Descriptions {
             IssueIntent::SetAssignees { .. } => permissions.assign,
             IssueIntent::AddComment { .. } => permissions.comment,
             IssueIntent::UpdateBody { .. } => permissions.update,
+            IssueIntent::ChangeSubIssue { .. } => permissions.update,
             IssueIntent::Publish { .. } => false,
         }) {
             return Err(Error::Http(403));
+        }
+
+        if let IssueIntent::ChangeSubIssue { content_id, change } = intent {
+            change.validate(content_id)?;
         }
 
         cache.enqueue_issue(account, intent)
@@ -360,6 +373,16 @@ impl Descriptions {
                         account: account.clone(),
                         content: mutation.intent.content_id().clone(),
                         error: None,
+                        sub_issues_changed: matches!(
+                            (action, &outcome),
+                            (
+                                crate::issue::publication::Publication::Create {
+                                    parent_id: Some(_),
+                                    ..
+                                },
+                                crate::issue::publication::PublicationOutcome::Published { .. }
+                            )
+                        ),
                     });
                     continue 'queue;
                 }
@@ -415,8 +438,10 @@ impl Descriptions {
             }
 
             let mut cache = cache.lock().expect("cache lock");
+            let sub_issues_changed = matches!(mutation.intent, IssueIntent::ChangeSubIssue { .. });
 
             match &failure {
+                _ if sub_issues_changed => cache.remove(mutation.seq)?,
                 None if comment.is_some() => {
                     cache.finish_comment(mutation.seq, comment.as_ref(), None)?
                 }
@@ -428,6 +453,7 @@ impl Descriptions {
                             account: account.clone(),
                             content: mutation.intent.content_id().clone(),
                             error: None,
+                            sub_issues_changed: false,
                         });
                     }
 
@@ -447,6 +473,7 @@ impl Descriptions {
                 account: account.clone(),
                 content: mutation.intent.content_id().clone(),
                 error: failure.map(|error| error.to_string()),
+                sub_issues_changed,
             });
         }
     }

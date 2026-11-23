@@ -18,6 +18,7 @@ use planche_core::error::Error;
 use planche_core::github::{GithubClient, ops};
 use planche_core::intent::Intent;
 use planche_core::issue::publication::{Publication, PublicationChange, PublicationReceipt};
+use planche_core::issue::sub_issues::{SubIssueCandidate, SubIssuePage};
 use planche_core::issue::{self, CommentSubmission, IssueChange, IssueIntent, IssueSender};
 use planche_core::repositories::Repositories;
 use planche_core::sync::{
@@ -873,11 +874,61 @@ pub fn dispatch_issue_intent(
             account,
             content: intent.content_id().clone(),
             error: None,
+            sub_issues_changed: false,
         })
         .emit(&app);
     }
 
     Ok(outcome)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn get_sub_issues(
+    core: State<'_, Core>,
+    account: UserId,
+    content: ContentId,
+    after: Option<String>,
+) -> Result<SubIssuePage> {
+    let client = core.client()?;
+
+    Ok(core
+        .descriptions
+        .read_for_account(
+            &account,
+            ops::sub_issues(&client, &account, &content, after.as_deref()),
+        )
+        .await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn resolve_sub_issue_candidate(
+    core: State<'_, Core>,
+    account: UserId,
+    url: String,
+) -> Result<SubIssueCandidate> {
+    let client = core.client()?;
+
+    Ok(core
+        .descriptions
+        .read_for_account(&account, ops::sub_issue_candidate(&client, &account, &url))
+        .await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn sub_issue_change_pending(
+    core: State<'_, Core>,
+    account: UserId,
+    content: ContentId,
+) -> Result<bool> {
+    Ok(core
+        .descriptions
+        .read_for_account(&account, async {
+            core.cache().sub_issue_change_pending(&account, &content)
+        })
+        .await?)
 }
 
 #[tauri::command]
@@ -925,6 +976,14 @@ pub async fn issue_publication(
                     && key != format!("convert:{item_id}")
                 {
                     return Err(Error::InvalidDraft("Invalid draft conversion key.".into()).into());
+                }
+                if let Publication::Create {
+                    parent_id: Some(parent),
+                    ..
+                } = &action
+                    && (parent.as_str().is_empty() || key != format!("child:{parent}"))
+                {
+                    return Err(Error::SubIssue("Invalid sub-issue publication key.".into()).into());
                 }
                 cache.enqueue_publication(&account, &id, &action)?;
             }

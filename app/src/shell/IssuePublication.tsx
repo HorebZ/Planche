@@ -17,6 +17,8 @@ export function IssuePublication({
   repository = "",
   project,
   conversion,
+  parent,
+  disabled = false,
   showTrigger = true,
 }: {
   account: string;
@@ -24,6 +26,8 @@ export function IssuePublication({
   repository?: string;
   project?: string;
   conversion?: { projectId: string; itemId: string };
+  parent?: string;
+  disabled?: boolean;
   showTrigger?: boolean;
 }) {
   const client = useQueryClient();
@@ -109,6 +113,9 @@ export function IssuePublication({
     refreshed.current = refreshKey;
 
     void client.invalidateQueries({ queryKey: ["repository-issues", account] });
+    if (parent) {
+      void client.invalidateQueries({ queryKey: ["sub-issues", account, parent] });
+    }
     const projectId =
       action?.type === "convert" || action?.type === "add_to_project" ? action.project_id : null;
 
@@ -117,7 +124,7 @@ export function IssuePublication({
         .refreshProject(projectId)
         .catch((error) => notify(errorMessage(error), "error"));
     }
-  }, [account, action, client, outcome]);
+  }, [account, action, client, outcome, parent]);
 
   const busy = receipt.isPending || mutate.isPending || Boolean(receipt.data && !outcome);
 
@@ -131,14 +138,16 @@ export function IssuePublication({
           <Button
             variant="secondary"
             size="sm"
+            disabled={disabled}
           >
-            {conversion ? "Convert draft" : "New issue"}
+            {conversion ? "Convert draft" : parent ? "Create sub-issue" : "New issue"}
           </Button>
         </DialogTrigger>
       )}
       <DialogContent>
         <IssuePublicationForm
           converting={Boolean(conversion)}
+          subIssue={Boolean(parent)}
           fields={fields}
           onFieldsChange={setDraft}
           busy={busy}
@@ -155,7 +164,7 @@ export function IssuePublication({
                     item_id: conversion.itemId,
                     project_id: conversion.projectId,
                   }
-                : { type: "create", ...fields },
+                : { type: "create", ...fields, parent_id: parent ?? null },
             })
           }
           onAdd={() => project && mutate.mutate({ type: "add", project_id: project })}

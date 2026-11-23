@@ -190,6 +190,7 @@ export function createQueryClient() {
       "repository-options",
       "repository-shortcuts",
       "issue-publication",
+      "sub-issues",
     ]) {
       void client.cancelQueries({ queryKey: [family] }, { revert: false, silent: true });
       client.removeQueries({ queryKey: [family] });
@@ -315,6 +316,7 @@ function removeIssueAccess(client: QueryClient, account: string, content: string
     client.setQueryData([...key, "fresh"], family === "issue" ? { status: "unavailable" } : null);
   }
 
+  void client.resetQueries({ queryKey: ["sub-issues", account, content] });
   void client.invalidateQueries({
     queryKey: ["repository-issues", account],
     predicate: (query) => query.queryKey.at(-1) === "cached",
@@ -548,6 +550,11 @@ export async function listenToCore(client: QueryClient) {
     events.issueChanged.listen(({ payload }) => {
       if (client.getQueryData(authQuery.queryKey)?.id !== payload.account) {
         return;
+      }
+
+      if (payload.sub_issues_changed) {
+        void client.invalidateQueries({ queryKey: ["sub-issues", payload.account] });
+        void client.invalidateQueries({ queryKey: ["issue", "github.com", payload.account] });
       }
 
       void client.invalidateQueries({

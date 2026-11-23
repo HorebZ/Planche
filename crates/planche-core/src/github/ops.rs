@@ -33,6 +33,10 @@ pub use repositories::{repository_by_id, repository_by_reference, repository_cat
 mod issue_publication;
 pub use issue_publication::publish_issue;
 
+#[path = "sub_issues.rs"]
+mod sub_issues;
+pub use sub_issues::{sub_issue_candidate, sub_issues};
+
 pub async fn issue_activity(
     client: &GithubClient,
     account: &UserId,
@@ -177,6 +181,20 @@ pub async fn issue_reference(
     account: &UserId,
     url: &str,
 ) -> Result<Option<ContentId>> {
+    let url = parse_issue_url(url)?;
+    let data = client
+        .query::<wire::IssueData>(
+            include_str!("../../graphql/issue_reference.graphql"),
+            "IssueReference",
+            json!({ "url": url.as_str() }),
+        )
+        .await?
+        .data;
+
+    reference_from_wire(data, account)
+}
+
+fn parse_issue_url(url: &str) -> Result<reqwest::Url> {
     let url = reqwest::Url::parse(url).map_err(|error| Error::Decode(error.to_string()))?;
     let segments: Vec<_> = url.path().trim_matches('/').split('/').collect();
     if url.scheme() != "https"
@@ -195,16 +213,7 @@ pub async fn issue_reference(
     }
     crate::repositories::repository_reference(&format!("{}/{}", segments[0], segments[1]))?;
 
-    let data = client
-        .query::<wire::IssueData>(
-            include_str!("../../graphql/issue_reference.graphql"),
-            "IssueReference",
-            json!({ "url": url.as_str() }),
-        )
-        .await?
-        .data;
-
-    reference_from_wire(data, account)
+    Ok(url)
 }
 
 fn reference_from_wire(data: wire::IssueData, account: &UserId) -> Result<Option<ContentId>> {
@@ -658,6 +667,11 @@ pub async fn items_page(
 /// Sends one mutation. `AddDraftIssue` answers with the new item's ID.
 pub async fn execute(client: &GithubClient, operation: &Operation) -> Result<Option<ItemId>> {
     let (name, variables) = match operation {
+        Operation::ChangeSubIssue { parent, change } => {
+            sub_issues::change(client, parent, change).await?;
+
+            return Ok(None);
+        }
         Operation::PublishIssue { .. } => {
             return Err(Error::Decode("issue publication requires a receipt".into()));
         }

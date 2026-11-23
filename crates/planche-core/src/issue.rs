@@ -18,11 +18,16 @@ use crate::sync::Remote;
 pub mod publication;
 use publication::Publication;
 
+#[path = "issue.sub_issues.rs"]
+pub mod sub_issues;
+use sub_issues::SubIssueChange;
+
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct IssueChange {
     pub account: UserId,
     pub content: ContentId,
     pub error: Option<String>,
+    pub sub_issues_changed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -150,6 +155,10 @@ pub enum IssueIntent {
         content_id: ContentId,
         action: Publication,
     },
+    ChangeSubIssue {
+        content_id: ContentId,
+        change: SubIssueChange,
+    },
 }
 
 impl IssueIntent {
@@ -157,6 +166,7 @@ impl IssueIntent {
         match self {
             Self::SetAssignees { content_id, .. }
             | Self::Publish { content_id, .. }
+            | Self::ChangeSubIssue { content_id, .. }
             | Self::AddComment { content_id, .. }
             | Self::UpdateBody { content_id, .. } => content_id,
         }
@@ -172,7 +182,10 @@ impl IssueIntent {
         }
 
         match self {
-            Self::AddComment { .. } | Self::UpdateBody { .. } | Self::Publish { .. } => {}
+            Self::AddComment { .. }
+            | Self::UpdateBody { .. }
+            | Self::Publish { .. }
+            | Self::ChangeSubIssue { .. } => {}
             Self::SetAssignees { add, remove, .. } => {
                 for user in add {
                     if !assignees.iter().any(|assigned| assigned.id == user.id) {
@@ -186,6 +199,13 @@ impl IssueIntent {
     }
 
     pub fn to_operations(&self) -> Vec<Operation> {
+        if let Self::ChangeSubIssue { content_id, change } = self {
+            return vec![Operation::ChangeSubIssue {
+                parent: content_id.clone(),
+                change: change.clone(),
+            }];
+        }
+
         if let Self::Publish { action, .. } = self {
             return vec![Operation::PublishIssue {
                 action: action.clone(),

@@ -507,3 +507,26 @@ async fn sender_retries_without_an_open_project_and_shutdown_waits_for_the_curre
     );
     assert!(cache.lock().unwrap().projects().unwrap().owners.is_empty());
 }
+
+#[test]
+fn a_sub_issue_change_cannot_overlap_or_replay_after_an_interruption() {
+    let mut cache = Cache::open(":memory:").unwrap();
+    let account = UserId("A".into());
+    let parent = ContentId("parent".into());
+    let intent = IssueIntent::ChangeSubIssue {
+        content_id: parent.clone(),
+        change: SubIssueChange::Attach {
+            child: ContentId("child".into()),
+            expected_parent: Some(ContentId("previous".into())),
+        },
+    };
+
+    let seq = cache.enqueue_issue(&account, &intent).unwrap();
+    assert!(cache.sub_issue_change_pending(&account, &parent).unwrap());
+    assert!(cache.enqueue_issue(&account, &intent).is_err());
+    assert_eq!(cache.claim_issue(&account).unwrap().unwrap().seq, seq);
+    cache.reset_issue_in_flight(&account).unwrap();
+
+    assert!(cache.claim_issue(&account).unwrap().is_none());
+    assert!(!cache.sub_issue_change_pending(&account, &parent).unwrap());
+}

@@ -7,6 +7,7 @@ fn creation() -> Publication {
         repository: "HorebZ/Planche".into(),
         title: "A real issue".into(),
         body: "Keep this **Markdown**.".into(),
+        parent_id: None,
     }
 }
 

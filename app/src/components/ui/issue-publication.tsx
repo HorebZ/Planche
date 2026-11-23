@@ -9,6 +9,7 @@ export type IssuePublicationFields = { repository: string; title: string; body: 
 
 export function IssuePublicationForm({
   converting = false,
+  subIssue = false,
   fields,
   onFieldsChange,
   busy = false,
@@ -21,6 +22,7 @@ export function IssuePublicationForm({
   onOpenGitHub,
 }: {
   converting?: boolean;
+  subIssue?: boolean;
   fields: IssuePublicationFields;
   onFieldsChange: (fields: IssuePublicationFields) => void;
   busy?: boolean;
@@ -37,7 +39,8 @@ export function IssuePublicationForm({
     outcome?.status === "published" || outcome?.status === "add_failed" ? outcome.issue : null;
   const problem = outcome && outcome.status !== "published" ? outcome.message : null;
   const formUrl = outcome?.status === "refused" ? outcome.github_url : null;
-  const action = converting ? "Convert draft" : "New GitHub issue";
+  const submitLabel = converting ? "Convert draft" : subIssue ? "Create sub-issue" : "Create issue";
+  const action = converting || subIssue ? submitLabel : "New GitHub issue";
 
   return (
     <>
@@ -212,7 +215,7 @@ export function IssuePublicationForm({
               type="submit"
               disabled={busy || !fields.repository.trim() || (!converting && !fields.title.trim())}
             >
-              {converting ? "Convert draft" : "Create issue"}
+              {submitLabel}
             </Button>
           )}
         </DialogFooter>

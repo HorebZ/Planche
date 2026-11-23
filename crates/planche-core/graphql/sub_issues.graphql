@@ -1,0 +1,65 @@
+fragment SubIssueReference on Issue {
+  id
+  title
+  number
+  url
+  repository { nameWithOwner }
+}
+
+query SubIssues($id: ID!, $after: String) {
+  viewer { id }
+  node(id: $id) {
+    __typename
+    ... on Issue {
+      id
+      viewerCanUpdate
+      parent { ...SubIssueReference }
+      subIssuesSummary { completed total }
+      subIssues(first: 50, after: $after) {
+        nodes { ...SubIssueReference }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }
+}
+
+query SubIssueCandidate($url: URI!) {
+  viewer { id }
+  node: resource(url: $url) {
+    __typename
+    ... on Issue {
+      ...SubIssueReference
+      parent { ...SubIssueReference }
+    }
+  }
+}
+
+query SubIssueParent($id: ID!) {
+  node(id: $id) {
+    __typename
+    ... on Issue {
+      id
+      parent { id }
+    }
+  }
+}
+
+mutation AddSubIssue($parent: ID!, $child: ID!, $replace: Boolean!) {
+  addSubIssue(input: { issueId: $parent, subIssueId: $child, replaceParent: $replace }) {
+    issue { id }
+    subIssue { __typename id parent { id } }
+  }
+}
+
+mutation RemoveSubIssue($parent: ID!, $child: ID!) {
+  removeSubIssue(input: { issueId: $parent, subIssueId: $child }) {
+    issue { id }
+    subIssue { id }
+  }
+}
+
+mutation ReorderSubIssue($parent: ID!, $child: ID!, $before: ID, $after: ID) {
+  reprioritizeSubIssue(input: { issueId: $parent, subIssueId: $child, beforeId: $before, afterId: $after }) {
+    issue { id }
+  }
+}

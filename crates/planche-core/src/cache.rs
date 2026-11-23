@@ -872,6 +872,14 @@ impl Cache {
     pub fn enqueue_issue(&mut self, account: &UserId, intent: &IssueIntent) -> Result<i64> {
         let tx = self.write()?;
 
+        if matches!(intent, IssueIntent::ChangeSubIssue { .. })
+            && has_sub_issue_change(&tx, account, intent.content_id())?
+        {
+            return Err(Error::SubIssue(
+                "Wait for the current sub-issue change to finish.".into(),
+            ));
+        }
+
         if matches!(intent, IssueIntent::UpdateBody { .. }) {
             tx.execute("DELETE FROM pending_mutation WHERE account_id = ?1 AND content_id = ?2 AND project_id IS NULL AND status IN ('pending', 'unknown') AND json_extract(intent, '$.type') = 'update_body'", params![account.as_str(), intent.content_id().as_str()])?;
         }
@@ -966,12 +974,21 @@ impl Cache {
 
     pub fn reset_issue_in_flight(&self, account: &UserId) -> Result<usize> {
         self.reset_publications(account)?;
+        self.conn.execute(
+            "DELETE FROM pending_mutation WHERE status = 'in_flight' AND project_id IS NULL
+             AND account_id = ?1 AND json_extract(intent, '$.type') = 'change_sub_issue'",
+            [account.as_str()],
+        )?;
 
         Ok(self.conn.execute(
             "UPDATE pending_mutation SET status = 'pending'
              WHERE status = 'in_flight' AND project_id IS NULL AND account_id = ?1",
             [account.as_str()],
         )?)
+    }
+
+    pub fn sub_issue_change_pending(&self, account: &UserId, content: &ContentId) -> Result<bool> {
+        has_sub_issue_change(&self.conn, account, content)
     }
 
     /// Marks the oldest pending row of the project in flight and returns it. The update only
@@ -1448,6 +1465,16 @@ impl Cache {
 mod comments;
 mod repositories;
 mod repository_issues;
+
+fn has_sub_issue_change(conn: &Connection, account: &UserId, parent: &ContentId) -> Result<bool> {
+    Ok(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pending_mutation WHERE account_id = ?1 AND content_id = ?2
+         AND project_id IS NULL AND status IN ('pending', 'in_flight')
+         AND json_extract(intent, '$.type') = 'change_sub_issue')",
+        params![account.as_str(), parent.as_str()],
+        |row| row.get(0),
+    )?)
+}
 
 fn migrate(conn: &mut Connection) -> Result<()> {
     let version = |conn: &Connection| -> Result<usize> {

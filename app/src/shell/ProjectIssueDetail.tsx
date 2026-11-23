@@ -14,6 +14,7 @@ import { notify } from "@/components/ui/toast";
 import { type Board, commands, type ViewId } from "@/ipc/bindings.types";
 import { errorMessage, projectQuery } from "@/ipc/queries";
 import { IssuePublication } from "./IssuePublication";
+import { IssueSubIssues } from "./SubIssues";
 
 type Props = Pick<
   ComponentProps<typeof IssueDetail>,
@@ -182,6 +183,13 @@ function ProjectDetail({ board, account, offline, viewId = null, contextNotice, 
             content={card.id}
             sourceUrl={card.url}
             offline={offline}
+          />
+          <IssueSubIssues
+            account={account}
+            content={card.id}
+            repository={card.repo}
+            offline={offline}
+            summary={card.details?.sub_issues}
           />
           <IssueActivity
             account={account}

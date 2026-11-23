@@ -134,6 +134,9 @@ export const commands = {
 	action: Publication,
 	outcome: PublicationOutcome | null,
 } | null>("issue_publication", { account, key, change }),
+	getSubIssues: (account: UserId, content: ContentId, after: string | null) => __TAURI_INVOKE<SubIssuePage>("get_sub_issues", { account, content, after }),
+	resolveSubIssueCandidate: (account: UserId, url: string) => __TAURI_INVOKE<SubIssueCandidate>("resolve_sub_issue_candidate", { account, url }),
+	subIssueChangePending: (account: UserId, content: ContentId) => __TAURI_INVOKE<boolean>("sub_issue_change_pending", { account, content }),
 	/**  Who can be assigned in `repo`, an `owner/name`. */
 	listAssignableUsers: (repo: string) => __TAURI_INVOKE<User[]>("list_assignable_users", { repo }),
 	syncStatus: () => __TAURI_INVOKE<SyncStatus>("sync_status"),
@@ -344,6 +347,7 @@ export type IssueChange = {
 	account: UserId,
 	content: ContentId,
 	error: string | null,
+	sub_issues_changed: boolean,
 };
 
 export type IssueChanged = IssueChange;
@@ -355,7 +359,7 @@ export type IssueDescription = {
 	error: string | null,
 };
 
-export type IssueIntent = { type: "update_body"; content_id: ContentId; body: string } | { type: "add_comment"; content_id: ContentId; request_id: string; body: string } | { type: "set_assignees"; content_id: ContentId; add: User[]; remove: User[] } | { type: "publish"; content_id: ContentId; action: Publication };
+export type IssueIntent = { type: "update_body"; content_id: ContentId; body: string } | { type: "add_comment"; content_id: ContentId; request_id: string; body: string } | { type: "set_assignees"; content_id: ContentId; add: User[]; remove: User[] } | { type: "publish"; content_id: ContentId; action: Publication } | { type: "change_sub_issue"; content_id: ContentId; change: SubIssueChange };
 
 export type IssueLoad = { status: "ready"; issue: Issue } | { status: "offline"; issue: Issue | null } | 
 /**  GitHub does not distinguish a deleted issue from one the token cannot see. */
@@ -443,7 +447,7 @@ export type ProjectSummary = {
 	url: string,
 };
 
-export type Publication = { type: "create"; repository: string; title: string; body: string } | { type: "convert"; repository: string; project_id: ProjectId; item_id: ItemId } | { type: "add_to_project"; project_id: ProjectId; issue: PublishedIssue };
+export type Publication = { type: "create"; repository: string; title: string; body: string; parent_id?: ContentId | null } | { type: "convert"; repository: string; project_id: ProjectId; item_id: ItemId } | { type: "add_to_project"; project_id: ProjectId; issue: PublishedIssue };
 
 export type PublicationChange = { type: "submit"; action: Publication } | { type: "add"; project_id: ProjectId } | { type: "clear" };
 
@@ -468,6 +472,14 @@ export type RateUsage = {
 	limit: number | null,
 	/**  Unix time of the next quota reset, from `x-ratelimit-reset`. */
 	reset_at: number | null,
+};
+
+export type RelatedIssue = {
+	id: ContentId,
+	title: string,
+	number: number,
+	repository: string,
+	url: string,
 };
 
 export type RepositoryIssueColumn = {
@@ -544,6 +556,21 @@ export type SelectOption = {
 export type SelectedRepository = {
 	repository: RepositorySummary,
 	unavailable: boolean,
+};
+
+export type SubIssueCandidate = {
+	issue: RelatedIssue,
+	parent: RelatedIssue | null,
+};
+
+export type SubIssueChange = { type: "attach"; child: ContentId; expected_parent: ContentId | null } | { type: "detach"; child: ContentId } | { type: "move"; child: ContentId; anchor: ContentId; before: boolean };
+
+export type SubIssuePage = {
+	parent: RelatedIssue | null,
+	children: RelatedIssue[],
+	summary: SubIssues,
+	next_cursor: string | null,
+	can_manage: boolean,
 };
 
 export type SubIssues = {

@@ -68,6 +68,10 @@ pub enum Placement {
 /// One GitHub mutation, named after its operation in `graphql/mutations.graphql`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Operation {
+    ChangeSubIssue {
+        parent: ContentId,
+        change: crate::issue::sub_issues::SubIssueChange,
+    },
     PublishIssue {
         action: crate::issue::publication::Publication,
     },

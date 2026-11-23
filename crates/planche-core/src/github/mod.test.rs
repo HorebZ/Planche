@@ -39,6 +39,10 @@ fn projects_and_issue_operations_use_their_own_connection_without_a_pat_fallback
         "DraftIssuePublication",
         "CreateIssue",
         "ConvertDraftIssue",
+        "SubIssues",
+        "AddSubIssue",
+        "RemoveSubIssue",
+        "ReorderSubIssue",
     ] {
         assert_eq!(
             client.operation_token(operation).unwrap(),
@@ -64,6 +68,9 @@ fn oauth_alone_reads_public_issues_but_cannot_write_issues_or_open_organization_
     assert!(client.operation_token("UpdateIssueBody").is_err());
     assert!(client.operation_token("CreateIssue").is_err());
     assert!(client.operation_token("ConvertDraftIssue").is_err());
+    assert!(client.operation_token("AddSubIssue").is_err());
+    assert!(client.operation_token("RemoveSubIssue").is_err());
+    assert!(client.operation_token("ReorderSubIssue").is_err());
     assert!(client.project_client(true).is_err());
     assert_eq!(client.project_client(false).unwrap().token, "gho_personal");
 }

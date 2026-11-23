@@ -656,6 +656,7 @@ pub(super) struct PublishedIssue {
     pub id: String,
     pub number: u32,
     pub url: String,
+    pub parent: Option<DescriptionViewer>,
 }
 
 #[derive(Deserialize)]
@@ -667,4 +668,85 @@ pub(super) struct AddedIssueData {
 #[derive(Deserialize)]
 pub(super) struct AddedIssuePayload {
     pub item: DescriptionViewer,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct RelatedIssueNode {
+    pub id: String,
+    pub title: String,
+    pub number: u32,
+    pub url: String,
+    pub repository: RelatedIssueRepository,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct RelatedIssueRepository {
+    pub name_with_owner: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct SubIssuePageNode {
+    pub parent: Option<RelatedIssueNode>,
+    pub viewer_can_update: bool,
+    pub sub_issues: Connection<RelatedIssueNode>,
+    pub sub_issues_summary: crate::domain::SubIssues,
+}
+
+#[derive(Deserialize)]
+pub(super) struct SubIssueCandidateNode {
+    #[serde(flatten)]
+    pub issue: RelatedIssueNode,
+    pub parent: Option<RelatedIssueNode>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct SubIssueParentData {
+    pub node: Option<SubIssueParentNode>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct SubIssueParentNode {
+    pub __typename: String,
+    pub id: String,
+    pub parent: Option<DescriptionViewer>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct AddSubIssueData {
+    pub add_sub_issue: AddSubIssuePayload,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct AddSubIssuePayload {
+    pub issue: DescriptionViewer,
+    pub sub_issue: SubIssueParentNode,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct RemoveSubIssueData {
+    pub remove_sub_issue: RemoveSubIssuePayload,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct RemoveSubIssuePayload {
+    pub issue: DescriptionViewer,
+    pub sub_issue: DescriptionViewer,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct ReorderSubIssueData {
+    pub reprioritize_sub_issue: ReorderSubIssuePayload,
+}
+
+#[derive(Deserialize)]
+pub(super) struct ReorderSubIssuePayload {
+    pub issue: DescriptionViewer,
 }
