@@ -22,7 +22,13 @@ test("activity is loaded only in the issue detail and survives opening it in a t
   );
   await expect(resources).toContainText("Blocked by 2 issues");
   await expect(resources).toContainText("Blocking 1 issue");
-  await expect(detail.locator("h2")).toHaveText(["Description", "Resources", "Activity"]);
+  await expect(detail.locator("h2")).toHaveText([
+    "Description",
+    /^Sub-issues/,
+    "Dependencies",
+    "Resources",
+    "Activity",
+  ]);
   await expect(resources.getByRole("link", { name: /HorebZ\/Planche#72/ })).toHaveAttribute(
     "href",
     "https://github.com/HorebZ/Planche/pull/72",

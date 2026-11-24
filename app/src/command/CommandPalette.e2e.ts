@@ -28,7 +28,8 @@ test("command shortcuts reflect the current scope without consuming issue-number
   await expect(dialog.getByRole("combobox")).toHaveValue("226");
   await expect(dialog.getByRole("option").filter({ hasText: "app#226" })).toBeVisible();
 
-  await page.keyboard.press("Escape");
+  await page.locator('[data-slot="dialog-overlay"]').click({ position: { x: 8, y: 8 } });
+  await expect(card).toBeFocused();
   await page.keyboard.press("Enter");
 
   await expect(page.locator('[data-slot="issue-detail"]')).toBeVisible();

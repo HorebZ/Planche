@@ -1,7 +1,7 @@
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { BoardColumn, BoardColumnScroll } from "@/components/ui/board-column";
 import type { DisplayProperty } from "@/components/ui/display-menu";
 import { CardPlaceholder } from "@/components/ui/issue-card";
@@ -61,6 +61,15 @@ export function Column({
 
     return cards;
   }, [column.cards, landing, activeId]);
+  const sortableItems = useMemo(() => column.cards.map((card) => card.item_id), [column.cards]);
+  const getItemKey = useCallback(
+    (index: number) => {
+      const row = rows[index];
+
+      return row.kind === "card" ? row.card.item_id : "placeholder";
+    },
+    [rows],
+  );
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
@@ -69,11 +78,7 @@ export function Column({
     overscan: 3,
     // Keep a revealed card above the scroll viewport's bottom fade.
     scrollPaddingEnd: 32,
-    getItemKey: (i) => {
-      const row = rows[i];
-
-      return row.kind === "card" ? row.card.item_id : "placeholder";
-    },
+    getItemKey,
   });
   const selectedId = useUi((s) =>
     column.cards.some((card) => card.item_id === s.selectedId) ? s.selectedId : null,
@@ -120,7 +125,7 @@ export function Column({
         />
       ) : null}
       <SortableContext
-        items={column.cards.map((c) => c.item_id)}
+        items={sortableItems}
         strategy={verticalListSortingStrategy}
       >
         <BoardColumnScroll ref={scrollRef}>

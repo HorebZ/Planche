@@ -69,6 +69,8 @@ test("20 drops show the card in its column within a frame, and drags keep frames
       .locator('[data-slot="issue-card"]')
       .first();
 
+  await anchor("Done").scrollIntoViewIfNeeded();
+
   for (let i = 0; i < 20; i++) {
     // Done and back: the card ends in Todo, at the top, where it started.
     const to = i % 2 === 0 ? anchor("Done") : anchor("Todo");

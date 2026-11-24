@@ -188,6 +188,7 @@ test("a rejected local move clears the drop preview and keeps the original order
   });
 
   await lift(page, card(page, 226), card(page, 220));
+  await expect(column(page, "Done")).toHaveAttribute("data-drop-target", "true");
   await page.mouse.up();
 
   await expect(page.getByText(/Could not apply:.*Move rejected/)).toBeVisible();

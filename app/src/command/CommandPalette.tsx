@@ -50,13 +50,13 @@ export function CommandPalette({ board, card, commands, onReveal }: CommandPalet
     pending.current = null;
   }, [open]);
 
-  const target = withContext ? card : null;
-  const targetColumn = board?.columns.find((column) =>
-    column.cards.some((item) => item.item_id === target?.item_id),
-  );
+  const target = open && withContext ? card : null;
+  const targetColumn =
+    target &&
+    board?.columns.find((column) => column.cards.some((item) => item.item_id === target.item_id));
   const ref = target ? cardRef(target) : "";
-  const shown = commands.filter((c) => c.group === "commands" || target);
-  const cards = matchCards(board, query);
+  const shown = open ? commands.filter((c) => c.group === "commands" || target) : [];
+  const cards = open ? matchCards(board, query) : [];
   const close = () => useUi.getState().open(null);
   const run = (command: PaletteCommand) => {
     pending.current = command.run;
@@ -69,6 +69,8 @@ export function CommandPalette({ board, card, commands, onReveal }: CommandPalet
       open={open}
       onOpenChange={(next) => useUi.getState().open(next ? { type: "palette" } : null)}
       contentProps={{
+        // The board scrolls in its columns. Locking the document adds a WebKit layout pass.
+        lockPageScroll: false,
         onCloseAutoFocus: (event) => {
           event.preventDefault();
 

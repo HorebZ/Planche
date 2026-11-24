@@ -110,7 +110,7 @@ export function Toolbar({
       data-slot="project-toolbar"
       className="shrink-0"
     >
-      <div className="flex min-h-[42px] flex-wrap items-center gap-1.5 py-1.5 pr-3 pl-4">
+      <div className="flex min-h-[42px] flex-wrap items-center gap-1.5 py-1.5 pr-3 pl-4 min-[980px]:flex-nowrap">
         <fieldset
           aria-label="Project views"
           className="flex min-w-0 gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden"
@@ -131,7 +131,7 @@ export function Toolbar({
           {!board ? <Skeleton className="h-7 w-[100px] rounded-full" /> : null}
         </fieldset>
         {project?.can_update === false ? (
-          <span className="text-fg-3 text-xs">Read-only</span>
+          <span className="shrink-0 text-fg-3 text-xs">Read-only</span>
         ) : null}
         <BoardFilter<keyof BoardFilters>
           groups={filterGroups}
@@ -144,7 +144,7 @@ export function Toolbar({
         />
         <span className="flex-1" />
         {board ? (
-          <span className="mr-2 text-[12px] text-fg-3 tabular-nums">
+          <span className="mr-2 shrink-0 text-[12px] text-fg-3 tabular-nums">
             {filtering ? `${visibleCount}/${count}` : count} issues
           </span>
         ) : null}

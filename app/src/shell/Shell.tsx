@@ -27,6 +27,7 @@ import { IssueTabPanel, IssueTabs } from "@/components/ui/issue-tabs";
 import { defaultProjectTones } from "@/components/ui/sidebar";
 import { notify } from "@/components/ui/toast";
 import {
+  type Board as BoardData,
   commands as backendCommands,
   type Card,
   type Column,
@@ -69,12 +70,25 @@ function urlOf(card: Card, projectUrl: string) {
   return "url" in card ? card.url : projectUrl;
 }
 
+function findCard(board: BoardData | null, id: string | null) {
+  if (id !== null) {
+    for (const column of board?.columns ?? []) {
+      const card = column.cards.find((card) => card.item_id === id);
+
+      if (card) {
+        return card;
+      }
+    }
+  }
+
+  return null;
+}
+
 /** The main window: sidebar, toolbar, and the board of the open project. */
 export function Shell({ projectId }: { projectId: ProjectId }) {
   const showPalette = () => show({ type: "palette" });
   const queryClient = useQueryClient();
   const viewId = useUi((s) => s.viewId);
-  const selectedId = useUi((s) => s.selectedId);
   const detailId = useUi((s) => s.detailId);
   const linkedIssue = useUi((s) => s.linkedIssue);
   const detailExpanded = useUi((s) => s.detailExpanded);
@@ -85,11 +99,11 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
   const sourceTabId = activeBoardTab ?? "source";
   const activeTab = issueTabs.find((tab) => tab.id === activeIssueTab);
   const revealId = useUi((s) => s.revealId);
-  const overlay = useUi((s) => s.overlay);
+  const draftOverlay = useUi((s) => (s.overlay?.type === "draft" ? s.overlay : null));
+  const filterOpen = useUi((s) => s.overlay?.type === "filters");
   const filters = useUi((s) => s.filters);
   const filtering = Object.values(filters).some((values) => values.length);
   const dragging = useUi((s) => s.dragging);
-  const drafting = overlay?.type === "draft";
   const { selectProject, selectView, select, open: show, setFilters } = useUi.getState();
   const board = useBoard(projectId, viewId);
   const tabSources = issueTabs.filter(
@@ -141,10 +155,19 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
   const layout = viewPreferences?.layout ?? "board";
   const dependencyView = layout === "dependencies";
   const setLayout = (layout: ProjectLayout) => usePreferences.getState().setLayout(context, layout);
-  const card =
-    actionData?.columns
-      .flatMap((c) => c.cards)
-      .find((c) => c.item_id === (activeTab?.itemId ?? detailId ?? selectedId)) ?? null;
+  const selectedId = useUi((s) => {
+    const overlay = s.overlay?.type;
+
+    return layout !== "board" ||
+      overlay === "palette" ||
+      overlay === "status" ||
+      overlay === "assign"
+      ? s.selectedId
+      : null;
+  });
+  const card = findCard(actionData, activeTab?.itemId ?? detailId ?? selectedId);
+  const currentCard = () =>
+    findCard(actionData, activeTab?.itemId ?? detailId ?? useUi.getState().selectedId);
   const visibleBoard = useMemo(() => (data ? filterBoard(data, filters) : null), [data, filters]);
   const visibleIds = useMemo(
     () =>
@@ -226,6 +249,7 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
     }
 
     const previous = previousIds.current;
+    const { overlay, selectedId } = useUi.getState();
 
     previousIds.current = visibleIds;
 
@@ -249,7 +273,7 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
         viewRef.current?.focus();
       }
     }
-  }, [data, visibleIds, selectedId, revealId, dragging, overlay, detailId, activeIssueTab, select]);
+  }, [data, visibleIds, revealId, dragging, detailId, activeIssueTab, select]);
 
   const returning = useRef(false);
 
@@ -333,6 +357,7 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
       return;
     }
 
+    const card = currentCard();
     const column = card
       ? data.columns[columnIndexOf(data, card)]
       : data.columns.find(
@@ -361,7 +386,7 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
     }
 
     if (layout === "board") {
-      return select(navigate(visibleBoard, selectedId, direction));
+      return select(navigate(visibleBoard, useUi.getState().selectedId, direction));
     }
 
     const rows = [
@@ -400,6 +425,8 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
   };
 
   const moveBy = (offset: number) => {
+    const card = currentCard();
+
     if (dependencyView || !actionData || !card) {
       return;
     }
@@ -412,6 +439,8 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
   };
 
   const toggle = (user: User | null) => {
+    const card = currentCard();
+
     if (!actionData || !card) {
       return;
     }
@@ -428,6 +457,8 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
   };
 
   const openTab = () => {
+    const card = currentCard();
+
     if (card && card.kind !== "redacted") {
       useUi.getState().openIssueTab({
         id: card.id,
@@ -475,16 +506,24 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
     "card.prev": () => step("prev"),
     "column.next": () => step("right"),
     "column.prev": () => step("left"),
-    "card.open": () => card && useUi.getState().openDetail(card.item_id),
+    "card.open": () => {
+      const card = currentCard();
+
+      if (card) {
+        useUi.getState().openDetail(card.item_id);
+      }
+    },
     "detail.close": () =>
       activeIssueTab ? useUi.getState().activateIssueTab(null) : useUi.getState().closeDetail(),
-    "card.github": () =>
-      linkedIssue
-        ? void openUrl(linkedIssue.url)
-        : card &&
-          card.kind !== "redacted" &&
-          actionData &&
-          void openUrl(urlOf(card, actionData.project.url)),
+    "card.github": () => {
+      const card = currentCard();
+
+      if (linkedIssue) {
+        void openUrl(linkedIssue.url);
+      } else if (card && card.kind !== "redacted" && actionData) {
+        void openUrl(urlOf(card, actionData.project.url));
+      }
+    },
     "selection.clear": () => {
       select(null);
 
@@ -494,10 +533,17 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
     },
     "card.moveNext": () => moveBy(1),
     "card.movePrev": () => moveBy(-1),
-    "card.status": () =>
-      !dependencyView && card && card.kind !== "redacted" && show({ type: "status" }),
+    "card.status": () => {
+      const card = currentCard();
+
+      if (!dependencyView && card && card.kind !== "redacted") {
+        show({ type: "status" });
+      }
+    },
     "card.assignMe": () => toggle(viewer),
     "card.copyLink": () => {
+      const card = currentCard();
+
       if (!card || !actionData) {
         return;
       }
@@ -682,7 +728,7 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
                 filters={filters}
                 onFiltersChange={setFilters}
                 viewer={viewer}
-                filterOpen={overlay?.type === "filters"}
+                filterOpen={filterOpen}
                 onFilterOpenChange={(open) => show(open ? { type: "filters" } : null)}
                 onFilterClose={(event) => {
                   event.preventDefault();
@@ -766,9 +812,9 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
                   </div>
                 ) : data == null ? (
                   <LoadingBoard />
-                ) : filtering && visibleCount === 0 && !drafting ? (
+                ) : filtering && visibleCount === 0 && !draftOverlay ? (
                   <NoFilterResults onReset={() => setFilters(emptyFilters)} />
-                ) : cards === 0 && !drafting && layout === "board" ? (
+                ) : cards === 0 && !draftOverlay && layout === "board" ? (
                   <EmptyBoard
                     board={data}
                     onNewIssue={project.data?.can_update ? newIssue : undefined}
@@ -819,9 +865,9 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
                         }
                         onAddDraft={() => newDraft(column.option_id)}
                         draft={
-                          overlay?.type === "draft" && overlay.column === column.option_id ? (
+                          draftOverlay?.column === column.option_id ? (
                             <NewDraft
-                              key={overlay.editor}
+                              key={draftOverlay.editor}
                               projectId={projectId}
                               column={column.option_id}
                               onSubmit={(title, observe) => onCreateDraft(column, title, observe)}

@@ -27,11 +27,13 @@ function DialogPortal(props: ComponentProps<typeof DialogPrimitive.Portal>) {
   );
 }
 
+const overlayClass = "fixed inset-0 z-50 bg-overlay";
+
 function DialogOverlay({ className, ...props }: ComponentProps<typeof DialogPrimitive.Overlay>) {
   return (
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
-      className={cn("fixed inset-0 z-50 bg-overlay", className)}
+      className={cn(overlayClass, className)}
       {...props}
     />
   );
@@ -41,11 +43,23 @@ function DialogContent({
   className,
   children,
   showClose = true,
+  lockPageScroll = true,
   ...props
-}: ComponentProps<typeof DialogPrimitive.Content> & { showClose?: boolean }) {
+}: ComponentProps<typeof DialogPrimitive.Content> & {
+  showClose?: boolean;
+  lockPageScroll?: boolean;
+}) {
   return (
     <DialogPortal>
-      <DialogOverlay />
+      {lockPageScroll ? (
+        <DialogOverlay />
+      ) : (
+        <div
+          data-slot="dialog-overlay"
+          className={cn(overlayClass, "pointer-events-auto")}
+          aria-hidden
+        />
+      )}
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
