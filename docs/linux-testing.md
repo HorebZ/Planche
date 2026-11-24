@@ -1,8 +1,7 @@
 # Linux preview: tester guide
 
-This is a first Linux preview, not a completed GNOME/KDE certification. Builds target
-x86_64 Ubuntu/Kubuntu 24.04 and current Arch Linux. Other Unix systems and ARM Linux
-are outside this release.
+The Linux preview targets x86_64 Ubuntu/Kubuntu 24.04 and current Arch Linux.
+GNOME and KDE desktop acceptance is in progress.
 
 ## Install
 
@@ -47,11 +46,22 @@ Use a test project. Restore every card changed during a live test.
 
 ## Validation record
 
+- Candidate: `Planche_0.1.0-alpha.9_x86_64.AppImage` from commit
+  `107c1352f6b68f968ffb5a76526834a0ac236b82`. SHA-256:
+  `2434d17ac7288c81cebfa2c7b536d04b6a628e8f8eaca06a7173d3239ebbe853`.
+- The candidate's signature and x86_64 header were verified. It rendered the sign-in screen
+  under Ubuntu 24.04 with Weston 13.0.0 and Arch with Weston 15.0.1, with `DISPLAY` unset.
+  These runs used headless Weston and Pixman in emulated x86_64 containers.
 - Secret Service: real GNOME Keyring and KWallet tested in disposable Linux sessions for process-to-process persistence, logout, refused unlock and successful recovery without losing the stored session.
-- Native desktop acceptance on Ubuntu GNOME, Kubuntu KDE and Arch/Wayland remains pending tester feedback (#82).
-- A real GitHub organization authorization and an installed-version-to-next-version upgrade still require live acceptance. Unit tests cover routing, rotation and package verification; they do not certify the tester's desktop.
-
-Build and package smoke-test evidence for this candidate is recorded during release preparation.
+- The same candidate opened a visible Planche window under X11 on Ubuntu 24.04
+  in an emulated x86_64 container with Xvfb 21.1.12. The Linux release workflow
+  now requires this startup check before publishing the package.
+  To repeat the startup check on Ubuntu with `dbus-x11`, `xvfb`, `xauth` and `xdotool`
+  installed, run `bash scripts/smoke-linux-appimage.sh ./Planche_0.1.0-alpha.9_x86_64.AppImage`.
+- Ubuntu GNOME, Kubuntu KDE and Arch/KDE still need interactive tests with
+  the desktop's compositor, GPU, browser and clipboard. Live GitHub sign-in
+  (including organization authorization) and an upgrade to the next signed AppImage
+  are also pending. Use the checklist above and report results in [#82](https://github.com/HorebZ/Planche/issues/82).
 
 References: [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/#linux),
 [Tauri AppImage guidance](https://v2.tauri.app/distribute/appimage/).

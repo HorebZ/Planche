@@ -48,7 +48,9 @@ Settings → Privacy & Security → Open Anyway**. Managed Macs may prohibit thi
 
 ### Linux preview
 
-Use the x86_64 AppImage attached to the release or supplied with the tester build:
+Download the x86_64 AppImage from [Releases](https://github.com/HorebZ/Planche/releases)
+when it is listed among the assets. For an earlier preview, use the AppImage
+supplied with the tester build.
 
 - **Arch, Ubuntu / Kubuntu 24.04:** download the `.AppImage`, run `chmod +x Planche_*.AppImage`, then open it. Install FUSE 2 (`fuse2` on Arch, `libfuse2t64` on Ubuntu 24.04) if needed, or launch with `--appimage-extract-and-run`.
 - Enable **KWallet Secret Service** or **GNOME Keyring** and unlock its default keyring when prompted. Planche never saves tokens in plaintext.
