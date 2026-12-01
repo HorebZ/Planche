@@ -165,8 +165,12 @@ impl FakeGithub {
                     } = &mut item.content
                         && id == draft_issue_id
                     {
-                        *current_title = title.clone();
-                        *current_body = Some(body.clone());
+                        if let Some(title) = title {
+                            *current_title = title.clone();
+                        }
+                        if let Some(body) = body {
+                            *current_body = Some(body.clone());
+                        }
                     }
                 }
             }

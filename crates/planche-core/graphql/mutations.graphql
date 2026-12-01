@@ -61,8 +61,8 @@ mutation SetDraftAssignees($draftIssueId: ID!, $assigneeIds: [ID!]!) {
   }
 }
 
-mutation UpdateDraft($draftIssueId: ID!, $title: String!, $body: String!) {
-  updateProjectV2DraftIssue(input: { draftIssueId: $draftIssueId, title: $title, body: $body }) {
+mutation UpdateDraft($input: UpdateProjectV2DraftIssueInput!) {
+  updateProjectV2DraftIssue(input: $input) {
     draftIssue { id }
   }
 }

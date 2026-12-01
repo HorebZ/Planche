@@ -825,10 +825,18 @@ pub async fn execute(client: &GithubClient, operation: &Operation) -> Result<Opt
             draft_issue_id,
             title,
             body,
-        } => (
-            "UpdateDraft",
-            json!({ "draftIssueId": draft_issue_id, "title": title, "body": body }),
-        ),
+        } => {
+            let mut input = json!({ "draftIssueId": draft_issue_id });
+
+            if let Some(title) = title {
+                input["title"] = json!(title);
+            }
+            if let Some(body) = body {
+                input["body"] = json!(body);
+            }
+
+            ("UpdateDraft", json!({ "input": input }))
+        }
     };
 
     client

@@ -18,7 +18,7 @@ import {
   IssueDescriptionContent,
   IssueDescriptionEditor,
 } from "@/components/ui/issue-description";
-import { IssueDetail } from "@/components/ui/issue-detail";
+import { IssueDetail, IssueTitleEditor } from "@/components/ui/issue-detail";
 import { IssueListGroup } from "@/components/ui/issue-list";
 import { IssuePullRequestCount } from "@/components/ui/issue-metadata";
 import { IssueResources } from "@/components/ui/issue-resources";
@@ -201,8 +201,16 @@ export function BoardSection() {
               </State>
             ))}
           </Row>
-          <Row label="draft title and description">
-            <DraftEditorPreview />
+          <Row label="edit draft title">
+            {(["editing", "saving", "error"] as const).map((state) => (
+              <State
+                key={state}
+                label={state}
+                className="relative h-[350px] w-full overflow-hidden rounded-xl bg-bg shadow-panel"
+              >
+                <DraftTitlePreview state={state} />
+              </State>
+            ))}
           </Row>
           <Row label="issue side panel · full width in a narrow container">
             <IssuePanelPreview />
@@ -1073,20 +1081,37 @@ function FilterPreview() {
   );
 }
 
-function DraftEditorPreview() {
+function DraftTitlePreview({ state }: { state: "editing" | "saving" | "error" }) {
   const [title, setTitle] = useState("A project draft");
-  const [body, setBody] = useState("Draft **description**.\n\n- Ready to refine");
 
   return (
-    <IssueDescriptionEditor
-      title={title}
-      onTitleChange={setTitle}
-      value={body}
-      onChange={setBody}
-      onSave={() => {}}
-      onCancel={() => {}}
-      onOpenLink={() => {}}
-    />
+    <IssueDetail
+      itemId={`draft-title-${state}`}
+      item={{ ...openIssue, number: undefined, repo: undefined }}
+      project="Planche"
+      status={{ name: "Todo", tone: "todo" }}
+      editable
+      expanded
+      onBack={() => {}}
+      titleEditor={
+        <IssueTitleEditor
+          value={title}
+          onChange={setTitle}
+          onSave={() => {}}
+          onCancel={() => {}}
+          saving={state === "saving"}
+          error={state === "error" ? "Could not save the title. Your text is still here." : null}
+          focusOnMount={false}
+        />
+      }
+    >
+      <IssueDescriptionContent
+        status="ready"
+        body="Draft **description**."
+        onRetry={() => {}}
+        onOpenLink={() => {}}
+      />
+    </IssueDetail>
   );
 }
 

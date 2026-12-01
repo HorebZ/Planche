@@ -155,8 +155,8 @@ async fn an_unconfirmed_conversion_leaves_the_project_draft_and_its_fields_intac
             .enqueue(&Intent::UpdateDraft {
                 project_id: project.clone(),
                 item_id: item.id.clone(),
-                title: "Concurrent edit".into(),
-                body: "Text".into(),
+                title: Some("Concurrent edit".into()),
+                body: None,
             })
             .is_err()
     );

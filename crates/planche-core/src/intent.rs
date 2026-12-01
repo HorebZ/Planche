@@ -51,8 +51,8 @@ pub enum Intent {
     UpdateDraft {
         project_id: ProjectId,
         item_id: ItemId,
-        title: String,
-        body: String,
+        title: Option<String>,
+        body: Option<String>,
     },
     RemoveFromProject {
         project_id: ProjectId,
@@ -184,8 +184,8 @@ pub enum Operation {
     },
     UpdateDraft {
         draft_issue_id: ContentId,
-        title: String,
-        body: String,
+        title: Option<String>,
+        body: Option<String>,
     },
 }
 
@@ -387,8 +387,12 @@ pub fn apply(mut board: Board, intent: &Intent) -> Board {
                 ..
             }) = content
             {
-                *current_title = title.clone();
-                *current_body = Some(body.clone());
+                if let Some(title) = title {
+                    *current_title = title.clone();
+                }
+                if let Some(body) = body {
+                    *current_body = Some(body.clone());
+                }
                 *edit_error = None;
             }
 
@@ -666,8 +670,11 @@ pub fn to_operations(intent: &Intent, board: &Board) -> Result<Vec<Operation>> {
             body,
             ..
         } => {
-            if title.trim().is_empty() {
+            if title.as_ref().is_some_and(|title| title.trim().is_empty()) {
                 return Err(Error::InvalidDraft("A draft title cannot be empty".into()));
+            }
+            if title.is_none() && body.is_none() {
+                return Err(Error::InvalidDraft("No draft changes to save".into()));
             }
 
             let content = board

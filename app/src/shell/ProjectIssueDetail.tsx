@@ -9,7 +9,7 @@ import { statusTone } from "@/board/statusTone";
 import { useActions } from "@/board/useActions";
 import { useIssueLink } from "@/board/useIssueLink";
 import { IssueDescriptionContent, IssueDescriptionEditor } from "@/components/ui/issue-description";
-import { IssueDetail } from "@/components/ui/issue-detail";
+import { IssueDetail, IssueTitleEditor } from "@/components/ui/issue-detail";
 import { notify } from "@/components/ui/toast";
 import { type Board, commands, type ViewId } from "@/ipc/bindings.types";
 import { errorMessage, projectQuery } from "@/ipc/queries";
@@ -54,7 +54,7 @@ export function ProjectIssueDetail(props: Props) {
 function ProjectDetail({ board, account, offline, viewId = null, contextNotice, ...props }: Props) {
   const project = useQuery({ ...projectQuery(board?.project.id ?? ""), enabled: Boolean(board) });
   const actions = useActions(board?.project.id ?? "", viewId);
-  const [draft, setDraft] = useState<{ title: string; body: string } | null>(null);
+  const [edit, setEdit] = useState<{ field: "title" | "body"; value: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const onOpenLink = useIssueLink(account ?? "");
@@ -63,22 +63,23 @@ function ProjectDetail({ board, account, offline, viewId = null, contextNotice, 
   );
   const card = column?.cards.find((card) => card.item_id === props.itemId);
   const canEditDraft = Boolean(
-    account &&
-      project.data?.can_update &&
-      card?.kind === "draft" &&
-      card.id &&
-      typeof card.body === "string" &&
-      !card.pending,
+    account && project.data?.can_update && card?.kind === "draft" && card.id,
   );
-  const editDraft =
-    canEditDraft && card?.kind === "draft"
-      ? () => {
-          setDraft({ title: card.title, body: card.body ?? "" });
-          setError(null);
-        }
-      : undefined;
+  const startEdit = (field: "title" | "body", value: string) => {
+    setEdit({ field, value });
+    setError(null);
+  };
+  const cancelEdit = () => {
+    setEdit(null);
+    setError(null);
+  };
   const saveDraft = async () => {
-    if (!draft || !board || !card || !canEditDraft || saving || !draft.title.trim()) {
+    if (!edit || !board || !card || !canEditDraft || saving) {
+      return;
+    }
+
+    const title = edit.field === "title" ? edit.value.trim() : null;
+    if (title === "") {
       return;
     }
 
@@ -89,14 +90,14 @@ function ProjectDetail({ board, account, offline, viewId = null, contextNotice, 
       type: "update_draft",
       project_id: board.project.id,
       item_id: card.item_id,
-      title: draft.title.trim(),
-      body: draft.body,
+      title,
+      body: edit.field === "body" ? edit.value : null,
     });
 
     setSaving(false);
 
     if (result.type === "accepted") {
-      setDraft(null);
+      setEdit(null);
     } else {
       setError(result.type === "rejected" ? result.error.message : result.message);
     }
@@ -141,7 +142,23 @@ function ProjectDetail({ board, account, offline, viewId = null, contextNotice, 
       status={column ? { name: column.name, tone: statusTone(column.color, column.name) } : null}
       notice={[contextNotice, notice].filter(Boolean).join(" ") || undefined}
       editable={Boolean(card && card.kind !== "redacted")}
-      onEditTitle={draft || saving ? undefined : editDraft}
+      onEditTitle={
+        canEditDraft && card?.kind === "draft" && !edit
+          ? () => startEdit("title", card.title)
+          : undefined
+      }
+      titleEditor={
+        card?.kind === "draft" && edit?.field === "title" ? (
+          <IssueTitleEditor
+            value={edit.value}
+            onChange={(value) => setEdit({ field: "title", value })}
+            onSave={() => void saveDraft()}
+            onCancel={cancelEdit}
+            saving={saving}
+            error={error}
+          />
+        ) : undefined
+      }
       onGitHub={
         card && card.kind !== "redacted" && board
           ? () => void openUrl("url" in card ? card.url : board.project.url)
@@ -168,26 +185,40 @@ function ProjectDetail({ board, account, offline, viewId = null, contextNotice, 
           conversion={{ projectId: board.project.id, itemId: card.item_id }}
           showTrigger={
             canEditDraft &&
-            !draft &&
+            !edit &&
             !saving &&
             !offline &&
             card.kind === "draft" &&
+            card.body !== null &&
+            !card.pending &&
             !card.edit_error
           }
         />
       )}
+      {card?.kind === "draft" && card.pending ? (
+        <p
+          role="status"
+          className="mt-7 text-fg-3 text-sm"
+        >
+          Draft changes saved locally · Waiting for GitHub sync
+        </p>
+      ) : null}
+      {card?.kind === "draft" && card.edit_error ? (
+        <p
+          role="alert"
+          className="mt-7 text-danger text-sm"
+        >
+          Could not update GitHub: {card.edit_error}. Your draft changes are saved locally. Edit to
+          retry.
+        </p>
+      ) : null}
       {card?.kind === "draft" ? (
-        draft ? (
+        edit?.field === "body" ? (
           <IssueDescriptionEditor
-            title={draft.title}
-            onTitleChange={(title) => setDraft({ ...draft, title })}
-            value={draft.body}
-            onChange={(body) => setDraft({ ...draft, body })}
+            value={edit.value}
+            onChange={(value) => setEdit({ field: "body", value })}
             onSave={() => void saveDraft()}
-            onCancel={() => {
-              setDraft(null);
-              setError(null);
-            }}
+            onCancel={cancelEdit}
             saving={saving}
             error={error}
             sourceUrl={board?.project.url}
@@ -207,9 +238,11 @@ function ProjectDetail({ board, account, offline, viewId = null, contextNotice, 
                   .catch((error) => notify(errorMessage(error), "error"));
               }
             }}
-            pending={card.pending}
-            syncError={card.edit_error}
-            onEdit={editDraft}
+            onEdit={
+              canEditDraft && !edit && card.body !== null
+                ? () => startEdit("body", card.body ?? "")
+                : undefined
+            }
             sourceUrl={board?.project.url}
             onOpenLink={onOpenLink}
           />

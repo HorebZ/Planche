@@ -645,14 +645,21 @@ async fn draft_edits_survive_offline_restart_and_refusal_then_retry_without_movi
     sync_once(&mut cache, &github).await.unwrap();
     let before = cache.board(&project, None).unwrap().unwrap();
     let item_id = drafts(&before)[0].1.clone();
-    let edit = Intent::UpdateDraft {
+    let title_edit = Intent::UpdateDraft {
         project_id: project.clone(),
         item_id: item_id.clone(),
-        title: "Renamed draft".into(),
-        body: "# Description\n\nKeep **Markdown**.\n".into(),
+        title: Some("Renamed draft".into()),
+        body: None,
+    };
+    let body_edit = Intent::UpdateDraft {
+        project_id: project.clone(),
+        item_id: item_id.clone(),
+        title: None,
+        body: Some("# Description\n\nKeep **Markdown**.\n".into()),
     };
 
-    cache.enqueue(&edit).unwrap();
+    cache.enqueue(&title_edit).unwrap();
+    cache.enqueue(&body_edit).unwrap();
     assert!(
         sync::flush(&mut cache, &FakeOffline, &project, |_| {})
             .await
@@ -692,7 +699,8 @@ async fn draft_edits_survive_offline_restart_and_refusal_then_retry_without_movi
     );
     assert!(cache.claim_next(&project).unwrap().is_none());
 
-    cache.enqueue(&edit).unwrap();
+    cache.enqueue(&title_edit).unwrap();
+    cache.enqueue(&body_edit).unwrap();
     github.edit(|state| state.fail_mutations = false);
     sync::flush(&mut cache, &github, &project, |_| {})
         .await
@@ -713,7 +721,10 @@ async fn draft_edits_survive_offline_restart_and_refusal_then_retry_without_movi
     meta.can_update = false;
     cache.write_snapshot(&meta, &items, true).unwrap();
 
-    assert!(matches!(cache.enqueue(&edit), Err(Error::ReadOnlyProject)));
+    assert!(matches!(
+        cache.enqueue(&title_edit),
+        Err(Error::ReadOnlyProject)
+    ));
 }
 
 #[tokio::test]
@@ -732,8 +743,8 @@ async fn draft_edits_reject_empty_titles_real_issues_and_temporary_drafts_before
     let edit = |item_id, title: &str| Intent::UpdateDraft {
         project_id: project.clone(),
         item_id,
-        title: title.into(),
-        body: String::new(),
+        title: Some(title.into()),
+        body: None,
     };
 
     assert!(matches!(
@@ -752,7 +763,7 @@ async fn draft_edits_reject_empty_titles_real_issues_and_temporary_drafts_before
 }
 
 #[tokio::test]
-async fn a_successful_newer_draft_edit_retires_an_older_in_flight_refusal() {
+async fn a_successful_newer_draft_edit_retires_only_the_superseded_field_of_a_refusal() {
     let github = FakeGithub::new();
     let (_, mut cache, project) = synced("superseded-draft-edit", &github).await;
     let create = create_draft(&server_board(&cache, &project), "Todo");
@@ -767,20 +778,47 @@ async fn a_successful_newer_draft_edit_retires_an_older_in_flight_refusal() {
     let first = Intent::UpdateDraft {
         project_id: project.clone(),
         item_id: item_id.clone(),
-        title: "First".into(),
-        body: "First body".into(),
+        title: Some("First".into()),
+        body: Some("First body".into()),
     };
     let second = Intent::UpdateDraft {
         project_id: project.clone(),
         item_id: item_id.clone(),
-        title: "Second".into(),
-        body: String::new(),
+        title: Some("Second".into()),
+        body: None,
     };
     cache.enqueue(&first).unwrap();
     let in_flight = cache.claim_next(&project).unwrap().unwrap();
     cache.enqueue(&second).unwrap();
 
     cache.fail_draft(in_flight.seq, "Refused").unwrap();
+    sync::flush(&mut cache, &github, &project, |_| {})
+        .await
+        .unwrap();
+    sync_once(&mut cache, &github).await.unwrap();
+    let shown = cache.board(&project, None).unwrap().unwrap();
+    let card = intent::find_card(&shown, item_id.as_str()).unwrap();
+
+    assert!(
+        matches!(&card.content, ItemContent::Draft { title, body: Some(body), edit_error: Some(_), .. } if title == "Second" && body == "First body")
+    );
+    assert!(
+        matches!(&intent::find_card(&server_board(&cache, &project), item_id.as_str()).unwrap().content,
+            ItemContent::Draft { title, body: Some(body), .. } if title == "Second" && body.is_empty())
+    );
+    assert!(matches!(
+        cache.intents(&project).unwrap().as_slice(),
+        [Intent::UpdateDraft { title: None, body: Some(body), .. }] if body == "First body"
+    ));
+
+    cache
+        .enqueue(&Intent::UpdateDraft {
+            project_id: project.clone(),
+            item_id: item_id.clone(),
+            title: None,
+            body: Some(String::new()),
+        })
+        .unwrap();
     sync::flush(&mut cache, &github, &project, |_| {})
         .await
         .unwrap();

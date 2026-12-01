@@ -30,71 +30,93 @@ async function openDraft(
 }
 
 test.each(["board", "offline", "rollback"] as const)(
-  "draft title and Markdown edits survive reopening in %s",
+  "an inline title edit preserves the description and survives reopening in %s",
   async (scenario) => {
     const backend = await openDraft(scenario);
+    const dispatch = vi.spyOn(commands, "dispatchIntent");
     expect(get('[aria-label="Description"] strong').textContent).toBe("description");
     expect(calls.refresh_issue_description ?? 0).toBe(0);
+
     click(button("Edit title"));
     fill(get<HTMLInputElement>('[aria-label="Draft title"]'), "Renamed draft");
-    fill(get<HTMLTextAreaElement>("textarea"), "# Updated\n\nKeep **Markdown**.");
-    click(button("Save draft"));
+    expect(document.querySelector("h1")).toBeNull();
+    expect(document.querySelector("textarea")).toBeNull();
+    expect(get('[aria-label="Description"] strong').textContent).toBe("description");
+    click(button("Save title"));
 
-    await expect.poll(() => document.querySelector('[aria-label="Edit draft"]')).toBeNull();
+    await expect.poll(() => document.querySelector('form[aria-label="Edit title"]')).toBeNull();
     await expect.poll(() => get("h1").textContent).toBe("Renamed draft");
+    expect(dispatch).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ type: "update_draft", title: "Renamed draft", body: null }),
+    );
     if (scenario === "rollback") {
       await expect
-        .poll(
-          () => document.querySelector('[aria-label="Description"] [role="alert"]')?.textContent,
-        )
+        .poll(() => get('[data-slot="issue-detail"]').textContent)
         .toContain("Could not update GitHub");
     } else if (scenario === "offline") {
-      expect(get('[aria-label="Description"]').textContent).toContain("Waiting for GitHub sync");
-    } else {
-      await expect.poll(() => button("Edit description").disabled).toBe(false);
+      expect(get('[data-slot="issue-detail"]').textContent).toContain("Waiting for GitHub sync");
     }
 
     click(button("Close detail"));
     flushSync(() => useUi.getState().openDetail("PVTI_draft"));
 
     expect(get("h1").textContent).toBe("Renamed draft");
-    expect(get('[aria-label="Description"] strong').textContent).toBe("Markdown");
+    expect(get('[aria-label="Description"] strong').textContent).toBe("description");
     expect(backend.getBoard()?.columns[1].cards[0].item_id).toBe("PVTI_draft");
-    if (scenario !== "offline") {
-      click(button("Edit description"));
-      expect(get<HTMLInputElement>('[aria-label="Draft title"]').value).toBe("Renamed draft");
-      expect(get<HTMLTextAreaElement>("textarea").value).toBe("# Updated\n\nKeep **Markdown**.");
-    }
   },
 );
 
-test("a refused enqueue preserves the draft text; cancel and an empty title do not save", async () => {
-  await openDraft();
+test("saving the draft description offline sends only the body and allows clearing it", async () => {
+  await openDraft("offline");
+  const dispatch = vi.spyOn(commands, "dispatchIntent");
+
+  click(button("Edit title"));
+  fill(get<HTMLInputElement>('[aria-label="Draft title"]'), "Renamed offline");
+  click(button("Save title"));
+  await expect.poll(() => get("h1").textContent).toBe("Renamed offline");
+
   click(button("Edit description"));
+  expect(document.querySelector('[aria-label="Draft title"]')).toBeNull();
+  expect(get("h1").textContent).toBe("Renamed offline");
+  fill(get<HTMLTextAreaElement>("textarea"), "");
+  click(button("Save description"));
+
+  await expect
+    .poll(() => get('[aria-label="Description"]').textContent)
+    .toContain("No description provided.");
+  expect(dispatch).toHaveBeenCalledWith(
+    expect.any(String),
+    expect.objectContaining({ type: "update_draft", title: null, body: "" }),
+  );
+  expect(get("h1").textContent).toBe("Renamed offline");
+});
+
+test("a refused title save preserves the input and cancel restores the heading", async () => {
+  await openDraft();
+  click(button("Edit title"));
   const title = get<HTMLInputElement>('[aria-label="Draft title"]');
   fill(title, "   ");
-  expect(button("Save draft").disabled).toBe(true);
+  expect(button("Save title").disabled).toBe(true);
   fill(title, "Unsaved title");
-  fill(get<HTMLTextAreaElement>("textarea"), "Unsaved body");
   vi.spyOn(commands, "dispatchIntent").mockResolvedValue({
     type: "rejected",
     error: { kind: "Cache", message: "Disk full" },
   });
 
-  click(button("Save draft"));
+  click(button("Save title"));
 
   await expect
-    .poll(() => document.querySelector('[aria-label="Edit draft"] [role="alert"]')?.textContent)
+    .poll(() => document.querySelector('form[aria-label="Edit title"] [role="alert"]')?.textContent)
     .toBe("Disk full");
   expect(title.value).toBe("Unsaved title");
-  expect(get<HTMLTextAreaElement>("textarea").value).toBe("Unsaved body");
   click(button("Cancel"));
   expect(get("h1").textContent).toBe("Original draft");
   expect(get('[aria-label="Description"] strong').textContent).toBe("description");
 });
 
 test.each(["readonly-project", "uncached-body"] as const)(
-  "draft editing is unavailable for %s",
+  "the draft description can be edited only when permitted and cached in %s",
   async (state) => {
     await openDraft(
       state === "readonly-project" ? state : "board",
@@ -105,7 +127,7 @@ test.each(["readonly-project", "uncached-body"] as const)(
       [...document.querySelectorAll("button")].some(
         (button) => button.textContent === "Edit title",
       ),
-    ).toBe(false);
+    ).toBe(state === "uncached-body");
     expect(
       [...document.querySelectorAll("button")].some(
         (button) => button.textContent === "Edit description",

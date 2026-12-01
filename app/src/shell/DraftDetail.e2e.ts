@@ -34,31 +34,44 @@ test("edit a project draft title and description, preview Markdown, cancel and r
   });
   const card = page.locator('[data-slot="issue-card"][data-item-id="PVTI_draft"]');
   await card.click();
-  await page.getByRole("button", { name: "Edit title", exact: true }).click();
-  await expect(page.getByRole("textbox", { name: "Draft title", exact: true })).toBeFocused();
-  await page.getByRole("textbox", { name: "Draft title", exact: true }).fill("Cancelled title");
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("A project draft");
-
-  await page.getByRole("button", { name: "Edit description", exact: true }).click();
-  await page.getByRole("textbox", { name: "Draft title", exact: true }).fill("Renamed draft");
+  const heading = page.getByRole("heading", { level: 1 });
+  const titlePosition = await heading.boundingBox();
+  const title = page.getByRole("textbox", { name: "Draft title", exact: true });
+  const titleForm = page.getByRole("form", { name: "Edit title", exact: true });
+  const description = page.getByRole("region", { name: "Description", exact: true });
   const editor = page.getByRole("textbox", { name: "Description Markdown", exact: true });
+  await page.getByRole("button", { name: "Edit title", exact: true }).click();
+  await expect(title).toBeFocused();
+  await expect(heading).toHaveCount(0);
+  expect(await titleForm.boundingBox()).toMatchObject({ x: titlePosition?.x, y: titlePosition?.y });
+  await expect(editor).toHaveCount(0);
+  await expect(description.locator("strong")).toHaveText("description");
+  await title.fill("Cancelled title");
+  await titleForm.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(heading).toHaveText("A project draft");
+
+  await page.getByRole("button", { name: "Edit title", exact: true }).click();
+  await title.fill("Renamed draft");
+  await title.press("Enter");
+
+  await expect(heading).toHaveText("Renamed draft");
+  await expect(description.locator("strong")).toHaveText("description");
+  await page.getByRole("button", { name: "Edit description", exact: true }).click();
+  await expect(title).toHaveCount(0);
+  await expect(heading).toHaveText("Renamed draft");
   await editor.fill("# Draft details\n\nKeep **Markdown**.");
-  const editing = page.getByRole("region", { name: "Edit draft", exact: true });
+  const editing = page.getByRole("region", { name: "Edit description", exact: true });
   await editing.getByRole("radio", { name: "Preview", exact: true }).click();
   await expect(editing.locator("strong")).toHaveText("Markdown");
-  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await page.getByRole("button", { name: "Save description", exact: true }).click();
 
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Renamed draft");
-  const description = page.getByRole("region", { name: "Description", exact: true });
+  await expect(heading).toHaveText("Renamed draft");
   await expect(description.locator("strong")).toHaveText("Markdown");
   await expect(page.getByRole("button", { name: "Edit title", exact: true })).toBeEnabled();
   await page.getByRole("button", { name: "Close detail", exact: true }).click();
   await card.click();
-  await page.getByRole("button", { name: "Edit title", exact: true }).click();
 
-  await expect(page.getByRole("textbox", { name: "Draft title", exact: true })).toHaveValue(
-    "Renamed draft",
-  );
+  await expect(heading).toHaveText("Renamed draft");
+  await page.getByRole("button", { name: "Edit description", exact: true }).click();
   await expect(editor).toHaveValue("# Draft details\n\nKeep **Markdown**.");
 });

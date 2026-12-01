@@ -970,10 +970,6 @@ impl Cache {
         }
         let mut intent = intent.clone();
 
-        if matches!(intent, Intent::UpdateDraft { .. }) {
-            tx.execute("DELETE FROM pending_mutation WHERE project_id = ?1 AND item_id = ?2 AND project_account_id IS ?3 AND status IN ('pending', 'unknown') AND json_extract(intent, '$.type') = 'update_draft'", params![project_id.as_str(), item_id.as_str(), account])?;
-        }
-
         if let Intent::MoveCard { placement, .. } = &mut intent {
             let busy: bool = tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM pending_mutation WHERE project_id = ?1 AND item_id = ?2
@@ -1036,6 +1032,9 @@ impl Cache {
         )?;
 
         let seq = tx.last_insert_rowid();
+        if matches!(intent, Intent::UpdateDraft { .. }) {
+            supersede_draft_fields(&tx, seq, "pending")?;
+        }
 
         tx.commit()?;
 
@@ -1272,7 +1271,7 @@ impl Cache {
              WHERE seq = ?1",
             [seq],
         )?;
-        tx.execute("DELETE FROM pending_mutation WHERE status = 'unknown' AND json_extract(intent, '$.type') = 'update_draft' AND seq < ?1 AND EXISTS (SELECT 1 FROM pending_mutation AS accepted WHERE accepted.seq = ?1 AND json_extract(accepted.intent, '$.type') = 'update_draft' AND accepted.project_id = pending_mutation.project_id AND accepted.item_id = pending_mutation.item_id AND accepted.project_account_id IS pending_mutation.project_account_id)", [seq])?;
+        supersede_draft_fields(&tx, seq, "acked")?;
         tx.commit()?;
 
         Ok(())
@@ -1982,9 +1981,51 @@ fn write_items(tx: &Transaction, meta: &ProjectMeta, items: &[Item]) -> Result<(
     Ok(())
 }
 
+fn supersede_draft_fields(tx: &Transaction, seq: i64, status: &str) -> Result<()> {
+    let older = tx
+        .prepare_cached(
+            "SELECT older.seq, older.intent, json_extract(newer.intent, '$.title') IS NOT NULL,
+                    json_extract(newer.intent, '$.body') IS NOT NULL
+             FROM pending_mutation AS newer JOIN pending_mutation AS older
+               ON older.project_id = newer.project_id AND older.item_id = newer.item_id
+               AND older.project_account_id IS newer.project_account_id
+             WHERE newer.seq = ?1 AND json_extract(newer.intent, '$.type') = 'update_draft'
+               AND older.seq < newer.seq AND older.status IN ('unknown', ?2)
+               AND json_extract(older.intent, '$.type') = 'update_draft'",
+        )?
+        .query_map(params![seq, status], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, bool>(2)?,
+                row.get::<_, bool>(3)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    for (seq, json, replaces_title, replaces_body) in older {
+        let mut intent = decode_intent(&json)?;
+        if let Intent::UpdateDraft { title, body, .. } = &mut intent {
+            let removed_title = replaces_title && title.take().is_some();
+            let removed_body = replaces_body && body.take().is_some();
+
+            if title.is_none() && body.is_none() {
+                tx.execute("DELETE FROM pending_mutation WHERE seq = ?1", [seq])?;
+            } else if removed_title || removed_body {
+                tx.execute(
+                    "UPDATE pending_mutation SET intent = ?2 WHERE seq = ?1",
+                    params![seq, encode_intent(&intent)],
+                )?;
+            }
+        }
+    }
+
+    Ok(())
+}
+
 /// Counts one more sync for each acked row, and deletes those that reached `ACKED_SYNCS`
 /// or that the snapshot reflects. An intent is reflected when replaying it changes nothing.
-/// A reflected row also retires the older acked rows on its card, which it supersedes.
+/// Older draft edits are superseded by field when the newer edit is acknowledged.
 fn settle_acked(
     tx: &Transaction,
     project: &ProjectId,
@@ -2021,8 +2062,13 @@ fn settle_acked(
         .collect();
 
     for (k, ((seq, _, syncs), intent)) in acked.iter().zip(&intents).enumerate() {
-        let settled = (k..intents.len())
-            .any(|later| reflected[later] && intents[later].item_id() == intent.item_id());
+        let settled = reflected[k]
+            || (!matches!(intent, Intent::UpdateDraft { .. })
+                && (k + 1..intents.len()).any(|later| {
+                    reflected[later]
+                        && !matches!(intents[later], Intent::UpdateDraft { .. })
+                        && intents[later].item_id() == intent.item_id()
+                }));
 
         if settled || syncs + 1 >= ACKED_SYNCS {
             tx.execute("DELETE FROM pending_mutation WHERE seq = ?1", [seq])?;

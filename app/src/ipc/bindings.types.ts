@@ -387,7 +387,7 @@ to: OptionId | null; placement: Placement } | { type: "set_assignees"; project_i
  *  A new draft at the top of `column`. `item_id` is a temporary ID chosen by the client,
  *  for the card shown until GitHub creates the real item.
  */
-{ type: "create_draft"; project_id: ProjectId; item_id: ItemId; field_id: FieldId; column: OptionId | null; title: string } | { type: "update_draft"; project_id: ProjectId; item_id: ItemId; title: string; body: string } | { type: "remove_from_project"; project_id: ProjectId; item_id: ItemId } | { type: "add_existing"; project_id: ProjectId; item_id: ItemId; content_id: ContentId; status: ProjectItemStatus | null; linked_item_id?: ItemId | null } | { type: "set_project_priority"; project_id: ProjectId; item_id: ItemId; field_id: FieldId; to: OptionId | null };
+{ type: "create_draft"; project_id: ProjectId; item_id: ItemId; field_id: FieldId; column: OptionId | null; title: string } | { type: "update_draft"; project_id: ProjectId; item_id: ItemId; title: string | null; body: string | null } | { type: "remove_from_project"; project_id: ProjectId; item_id: ItemId } | { type: "add_existing"; project_id: ProjectId; item_id: ItemId; content_id: ContentId; status: ProjectItemStatus | null; linked_item_id?: ItemId | null } | { type: "set_project_priority"; project_id: ProjectId; item_id: ItemId; field_id: FieldId; to: OptionId | null };
 
 /**  Shared GitHub content, without a Project's fields, position or item ID. */
 export type Issue = {

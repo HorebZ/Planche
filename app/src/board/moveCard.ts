@@ -91,7 +91,12 @@ export function applyIntent(board: Board, intent: Intent): Board {
     case "update_draft":
       return mapCard(board, intent.item_id, (card) =>
         card.kind === "draft"
-          ? { ...card, title: intent.title, body: intent.body, edit_error: null }
+          ? {
+              ...card,
+              title: intent.title ?? card.title,
+              body: intent.body ?? card.body,
+              edit_error: null,
+            }
           : card,
       );
 

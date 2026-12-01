@@ -11,6 +11,7 @@ import {
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { AvatarStack } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import type { IssueCardData } from "@/components/ui/issue-card";
 import { LabelChip } from "@/components/ui/label-chip";
 import { PriorityGlyph } from "@/components/ui/planche-glyph";
@@ -38,6 +39,7 @@ export function IssueDetail({
   priorityAction,
   onGitHub,
   onEditTitle,
+  titleEditor,
   children,
 }: {
   itemId: string;
@@ -60,6 +62,7 @@ export function IssueDetail({
   priorityAction?: ReactNode;
   onGitHub?: () => void;
   onEditTitle?: () => void;
+  titleEditor?: ReactNode;
   children?: ReactNode;
 }) {
   const anchor = useRef<HTMLDivElement>(null);
@@ -168,19 +171,23 @@ export function IssueDetail({
                     : "Restricted item"
                   : "Unavailable item"}
             </p>
-            <div className="mb-6 flex items-start gap-2">
-              <h1 className="min-w-0 flex-1 break-words font-semibold text-2xl">
-                {item?.title ?? "Item no longer available"}
-              </h1>
-              {onEditTitle ? (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={onEditTitle}
-                >
-                  Edit title
-                </Button>
-              ) : null}
+            <div className="mb-6">
+              {titleEditor ?? (
+                <div className="flex items-start gap-2">
+                  <h1 className="min-w-0 flex-1 break-words font-semibold text-2xl">
+                    {item?.title ?? "Item no longer available"}
+                  </h1>
+                  {onEditTitle ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={onEditTitle}
+                    >
+                      Edit title
+                    </Button>
+                  ) : null}
+                </div>
+              )}
             </div>
             {notice ? <p className="mb-6 text-fg-2">{notice}</p> : null}
             {item ? (
@@ -291,5 +298,80 @@ export function IssueDetail({
         </div>
       </div>
     </article>
+  );
+}
+
+export function IssueTitleEditor({
+  value,
+  onChange,
+  onSave,
+  onCancel,
+  saving = false,
+  error,
+  focusOnMount = true,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  onSave: () => void;
+  onCancel: () => void;
+  saving?: boolean;
+  error?: string | null;
+  focusOnMount?: boolean;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+
+  useLayoutEffect(() => {
+    if (focusOnMount) {
+      input.current?.focus({ preventScroll: true });
+    }
+  }, [focusOnMount]);
+
+  return (
+    <form
+      aria-label="Edit title"
+      className="space-y-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!saving && value.trim()) {
+          onSave();
+        }
+      }}
+    >
+      <Input
+        ref={input}
+        aria-label="Draft title"
+        className="h-auto min-h-8 w-full py-1 [&_input]:font-semibold [&_input]:text-2xl"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        disabled={saving}
+        required
+      />
+      <div className="flex justify-end gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={saving}
+          onClick={onCancel}
+        >
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          size="sm"
+          disabled={saving || !value.trim()}
+        >
+          {saving ? "Saving…" : "Save title"}
+        </Button>
+      </div>
+      {error ? (
+        <p
+          role="alert"
+          className="text-danger text-sm"
+        >
+          {error}
+        </p>
+      ) : null}
+    </form>
   );
 }
