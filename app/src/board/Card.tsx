@@ -1,5 +1,5 @@
 import { useSortable } from "@dnd-kit/sortable";
-import { memo, useLayoutEffect, useRef } from "react";
+import { memo, useCallback, useLayoutEffect, useRef } from "react";
 import type { DisplayProperty } from "@/components/ui/display-menu";
 import { IssueCard, type IssueCardData } from "@/components/ui/issue-card";
 import type { StatusKey } from "@/components/ui/status";
@@ -91,6 +91,13 @@ export const Card = memo(function Card({
     disabled: readOnly,
   });
   const ref = useRef<HTMLDivElement | null>(null);
+  const setCardRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      ref.current = node;
+      setNodeRef(node);
+    },
+    [setNodeRef],
+  );
 
   // The column reveals selections; focusing a remounted row must not scroll it again.
   useLayoutEffect(() => {
@@ -110,10 +117,7 @@ export const Card = memo(function Card({
       {...cardData(card)}
       hiddenProperties={hiddenProperties}
       status={card.kind === "draft" ? "draft" : status}
-      ref={(node) => {
-        ref.current = node;
-        setNodeRef(node);
-      }}
+      ref={setCardRef}
       {...attributes}
       {...listeners}
       onKeyDown={(event) => {

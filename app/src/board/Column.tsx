@@ -45,22 +45,27 @@ export function Column({
 }: ColumnProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const { setNodeRef } = useDroppable({ id: `column:${index}` });
+  const cardRows = useMemo<Row[]>(
+    () => column.cards.map((card) => ({ kind: "card", card })),
+    [column.cards],
+  );
+  const landingIndex = landing?.index;
+  const landingHeight = landing?.height;
   const rows = useMemo<Row[]>(() => {
-    const cards: Row[] = column.cards.map((card) => ({ kind: "card", card }));
-
-    if (!landing) {
-      return cards;
+    if (landingIndex === undefined || landingHeight === undefined) {
+      return cardRows;
     }
 
     // Count the landing index among the cards without the lifted one, which stays as a ghost.
     const others = column.cards.filter((c) => c.item_id !== activeId);
-    const before = others[landing.index];
+    const before = others[landingIndex];
     const at = before ? column.cards.indexOf(before) : column.cards.length;
+    const cards = cardRows.slice();
 
-    cards.splice(at, 0, { kind: "placeholder", height: landing.height });
+    cards.splice(at, 0, { kind: "placeholder", height: landingHeight });
 
     return cards;
-  }, [column.cards, landing, activeId]);
+  }, [column.cards, cardRows, landingIndex, landingHeight, activeId]);
   const sortableItems = useMemo(() => column.cards.map((card) => card.item_id), [column.cards]);
   const getItemKey = useCallback(
     (index: number) => {
@@ -90,13 +95,17 @@ export function Column({
 
   // A selection out of view mounts its card first, so the card can take the focus.
   useEffect(() => {
+    if (activeId && !revealId) {
+      return;
+    }
+
     const id = revealId ?? selectedId;
     const at = rows.findIndex((row) => row.kind === "card" && row.card.item_id === id);
 
     if (at >= 0) {
       virtualizer.scrollToIndex(at, { align: "auto" });
     }
-  }, [selectedId, rows, virtualizer, revealId]);
+  }, [activeId, selectedId, rows, virtualizer, revealId]);
 
   const incoming = landing != null && !landing.fromHere;
 

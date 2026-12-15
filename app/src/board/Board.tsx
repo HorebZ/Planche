@@ -345,9 +345,15 @@ export const Board = memo(function Board({
     }
   }, [board, reverting, setReverting]);
 
+  // Preserve column geometry during the hand-off to the optimistic board.
+  const layoutDrag = drag ?? (settle?.board === board ? settle.drag : null);
   const landingFor = (column: number): Landing | null =>
-    drag && drag.to?.column === column
-      ? { index: drag.to.index, height: drag.height, fromHere: drag.from.column === column }
+    layoutDrag?.to?.column === column
+      ? {
+          index: layoutDrag.to.index,
+          height: layoutDrag.height,
+          fromHere: layoutDrag.from.column === column,
+        }
       : null;
   const lifted = drag ?? settle?.drag;
   const liftedCard = lifted ? (

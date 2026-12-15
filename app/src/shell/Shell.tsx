@@ -751,7 +751,7 @@ export function Shell({ projectId }: { projectId: ProjectId }) {
                 dragging={dragging}
                 visibleCount={visibleCount}
                 issueActions={
-                  auth.data?.id && data && !dragging ? (
+                  auth.data?.id && data ? (
                     <>
                       {project.data?.can_update && (
                         <AddExistingItem

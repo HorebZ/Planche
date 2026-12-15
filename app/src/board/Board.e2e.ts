@@ -44,6 +44,9 @@ test("a card dragged under the first card of Done lands second, and the scene ma
   page,
 }) => {
   await open(page, "board");
+  const toolbar = page.locator('[data-slot="project-toolbar"]');
+  const addItem = toolbar.getByText("Add existing item", { exact: true });
+
   await lift(page, card(page, 226), card(page, 220));
 
   // While lifted: ghost at the origin, placeholder and +1 count in the target, and help bar.
@@ -52,12 +55,19 @@ test("a card dragged under the first card of Done lands second, and the scene ma
   await expect(column(page, "Done").locator('[data-slot="board-column-count"]')).toHaveText("4");
   await expect(column(page, "Done")).toHaveAttribute("data-drop-target", "true");
   await expect(page.locator('[data-slot="drag-help-bar"]')).toBeVisible();
+  await expect(addItem).toBeVisible();
+  await expect
+    .poll(() => addItem.evaluate((element) => Boolean(element.closest("[inert]"))))
+    .toBe(true);
 
   await page.mouse.up();
 
   await expect.poll(() => numbers(column(page, "Done"))).toEqual([220, 226, 215, 211]);
   await expect.poll(() => numbers(column(page, "Todo"))).toEqual([223, 219]);
   await expect(page.locator('[data-slot="drag-help-bar"]')).toHaveCount(0);
+  await expect
+    .poll(() => addItem.evaluate((element) => Boolean(element.closest("[inert]"))))
+    .toBe(false);
   await expect(card(page, 226).getByText("Pending")).toHaveCount(0);
   await expect(page.getByRole("progressbar")).toHaveCount(0);
 });

@@ -155,7 +155,14 @@ export function Toolbar({
           onChange={onPropertyChange}
           disabled={!board}
         />
-        {issueActions}
+        {issueActions && (
+          <div
+            className="flex shrink-0 items-center gap-1.5"
+            inert={dragging}
+          >
+            {issueActions}
+          </div>
+        )}
         <Button
           variant="ghost"
           size="icon"
