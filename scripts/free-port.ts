@@ -2,14 +2,12 @@ import { createServer } from "node:net";
 
 export const DEFAULT_DEV_PORT = 1420;
 
-/** Environment variable through which the chosen port reaches Vite. */
 export const DEV_PORT_ENV = "PLANCHE_DEV_PORT";
 
 const LOOPBACK_HOSTS = ["127.0.0.1", "::1"];
 
 type PortCheck = (port: number) => Promise<boolean>;
 
-/** Returns the first port from `start` whose `width` consecutive ports are all free. */
 export async function findFreePort(
   start = DEFAULT_DEV_PORT,
   {
