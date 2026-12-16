@@ -220,6 +220,20 @@ and `bun run release:alpha` when testing Keychain authorization across builds.
 
 While `bun run dev` is running, http://localhost:1420/playground shows every UI component in every state, in light and dark mode. The playground is excluded from production builds.
 
+#### Dev server port
+
+Root `bun run dev` (`scripts/dev.ts`) picks the first port from 1420 that is free
+on both `127.0.0.1` and `::1`, and prints it (`Planche dev server: http://localhost:1421`).
+It passes the port to Vite through `PLANCHE_DEV_PORT` and to Tauri by overriding
+`build.devUrl` with `tauri dev --config`, so a second copy of the app runs beside the
+first and its window loads its own frontend. `tauri.conf.json` keeps 1420 as the default.
+Vite keeps `strictPort`: it fails rather than drift from the port Tauri loads.
+With `TAURI_DEV_HOST` set, Vite's HMR socket uses the next port, so both must be free.
+
+`bun run dev` in `app/` serves port 1420, or `PLANCHE_DEV_PORT` when set.
+`bun run test:e2e` picks its own free port the same way, starts its own server there,
+and never reuses a server that is already running, which may belong to another copy.
+
 ### Frontend code style
 
 `app/biome.json` defines the frontend convention; `.editorconfig` supplies matching editor defaults.
