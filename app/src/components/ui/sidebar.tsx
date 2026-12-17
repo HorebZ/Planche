@@ -201,6 +201,33 @@ export function SidebarItem({
   );
 }
 
+type SidebarLinkProps = ComponentProps<"button"> & {
+  name: string;
+  icon: ReactNode;
+  active?: boolean;
+};
+
+/** A view that belongs to no project, such as the pull requests. */
+export function SidebarLink({ name, icon, active = false, className, ...props }: SidebarLinkProps) {
+  return (
+    <button
+      type="button"
+      data-slot="sidebar-link"
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        rowClass,
+        "h-row shrink-0 gap-2.5 px-2.5 font-medium text-fg-2 hover:bg-hover [&_svg]:size-3.5 [&_svg]:shrink-0 [&_svg]:text-fg-3",
+        active && "bg-active text-fg",
+        className,
+      )}
+      {...props}
+    >
+      {icon}
+      <span className="flex-1 truncate">{name}</span>
+    </button>
+  );
+}
+
 export type SyncTone = "ok" | "syncing" | "offline";
 
 type SidebarFooterProps = ComponentProps<"div"> & { tone: SyncTone; text: string };

@@ -27,6 +27,7 @@ export const useRepositoryViews = create<{
   entries: {},
   open: (account, repository, filter) => {
     useUi.getState().setLinkedIssue(null);
+    useUi.setState({ pullRequests: false });
 
     set((state) => {
       const key = repositoryViewKey(account, repository);

@@ -163,6 +163,16 @@ impl GithubClient {
                 | "IssueDeletionTarget"
                 | "DeleteIssue"
                 | "VerifyIssueDeletion"
+                | "AddPullRequestComment"
+                | "AddPullRequestReview"
+                | "SubmitPullRequestReview"
+                | "AddPullRequestReviewThread"
+                | "AddPullRequestReviewThreadReply"
+                | "ResolveReviewThread"
+                | "UnresolveReviewThread"
+                | "MergePullRequest"
+                | "ClosePullRequest"
+                | "ReopenPullRequest"
         );
         if requires_issue_write && !self.can_write_issues() {
             return Err(Error::OAuth("This connection can only read public issues. Connect the GitHub App or use a PAT to update issues.".into()));
@@ -188,6 +198,8 @@ impl GithubClient {
                     | "ProjectItemByUrl"
                     | "ProjectItemByNumber"
                     | "SearchProjectItems"
+                    | "PullRequests"
+                    | "PullRequestDetail"
             );
         Ok(if content {
             self.app_token.as_deref().unwrap_or(&self.token)
@@ -252,8 +264,18 @@ impl GithubClient {
 
     /// A REST `GET` on `https://api.github.com{path}`, for data GraphQL does not expose.
     pub(crate) async fn rest_get<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
+        self.rest_get_with(path, &self.token).await
+    }
+
+    /// A REST `GET` on repository content, which goes through the GitHub App when it is connected.
+    pub(crate) async fn rest_get_content<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
+        self.rest_get_with(path, self.app_token.as_deref().unwrap_or(&self.token))
+            .await
+    }
+
+    async fn rest_get_with<T: DeserializeOwned>(&self, path: &str, token: &str) -> Result<T> {
         let request = self.http.get(format!("{REST_ENDPOINT}{path}"));
-        let (_, body) = self.send(request, &self.token).await?;
+        let (_, body) = self.send(request, token).await?;
 
         serde_json::from_str(&body).map_err(|e| Error::Decode(e.to_string()))
     }

@@ -12,6 +12,7 @@ import { IssueStatePreview } from "./sections/issue-state";
 import { MarkdownEditorSection } from "./sections/markdown-editor";
 import { OverlaysSection } from "./sections/overlays";
 import { ProjectMembershipPreview } from "./sections/project-membership";
+import { PullRequestsPreview } from "./sections/pull-requests";
 import { ShellSection } from "./sections/shell";
 import { SubIssuesPreview } from "./sections/sub-issues";
 import { TokensSection } from "./sections/tokens";
@@ -35,6 +36,7 @@ const sections = [
   { id: "markdown-editor", Component: MarkdownEditorSection },
   { id: "board", Component: BoardSection },
   { id: "shell", Component: ShellSection },
+  { id: "pull-requests", Component: PullRequestsPreview },
   { id: "updates", Component: UpdatesSection },
 ];
 

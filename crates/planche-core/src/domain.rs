@@ -468,6 +468,259 @@ pub enum ProjectItemKind {
     PullRequest,
 }
 
+/// The open pull requests that involve the viewer, as GitHub search returns them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+pub struct PullRequests {
+    /// A review is requested from the viewer by name.
+    pub review: Vec<PullRequestEntry>,
+    /// A review is requested from a team of the viewer.
+    pub team_review: Vec<PullRequestEntry>,
+    pub created: Vec<PullRequestEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+pub struct PullRequestEntry {
+    pub id: ContentId,
+    pub repository: String,
+    pub number: u32,
+    pub title: String,
+    pub url: String,
+    pub body: String,
+    pub author: Option<Author>,
+    pub is_draft: bool,
+    pub updated_at: String,
+    pub additions: u32,
+    pub deletions: u32,
+    pub changed_files: u32,
+    pub base: String,
+    pub head: String,
+    pub review_decision: Option<ReviewDecision>,
+    pub labels: Vec<Label>,
+    pub reviews: Vec<PullRequestReview>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewDecision {
+    Approved,
+    ChangesRequested,
+    ReviewRequired,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+pub struct PullRequestReview {
+    pub author: Author,
+    pub decision: ReviewDecision,
+}
+
+/// What the detail pane loads for one pull request. A section GitHub refuses stays empty.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+pub struct PullRequestDetail {
+    pub id: ContentId,
+    pub state: PullRequestState,
+    /// The viewer wrote the pull request, so GitHub refuses a review decision from them.
+    pub own: bool,
+    /// The head commit this detail describes. A merge names it, so GitHub refuses a later push.
+    pub head: String,
+    pub can_merge: bool,
+    pub merge_method: MergeMethod,
+    pub can_close: bool,
+    pub can_reopen: bool,
+    /// The viewer has review comments that wait for a submitted review.
+    pub pending_review: bool,
+    /// The last 100 events.
+    pub timeline: Vec<PullRequestEvent>,
+    /// The first 100 review threads.
+    pub threads: Vec<ReviewThread>,
+    pub reviewers: Vec<PullRequestReviewer>,
+    pub checks: Option<PullRequestChecks>,
+    pub branch: Option<BranchState>,
+    /// The first 100 files.
+    pub files: Vec<PullRequestFile>,
+    pub file_count: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+pub struct PullRequestReviewer {
+    pub name: String,
+    pub avatar_url: Option<String>,
+    pub kind: ReviewerKind,
+    pub state: ReviewerState,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewerKind {
+    User,
+    Team,
+    Agent,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewerState {
+    /// Requested, with no review since the request.
+    Pending,
+    Approved,
+    ChangesRequested,
+    Commented,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+pub struct PullRequestChecks {
+    pub state: CheckState,
+    pub passed: u32,
+    pub failed: u32,
+    pub pending: u32,
+    pub skipped: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum CheckState {
+    Success,
+    Failure,
+    Pending,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum BranchState {
+    Conflicts,
+    Behind,
+    Mergeable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+pub struct PullRequestFile {
+    pub path: String,
+    pub additions: u32,
+    pub deletions: u32,
+    pub test: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum MergeMethod {
+    Merge,
+    Squash,
+    Rebase,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+pub struct PullRequestEvent {
+    pub id: String,
+    pub kind: PullRequestEventKind,
+    pub author: Option<Author>,
+    pub created_at: String,
+    /// The text of a comment or a review, or the headline of a commit.
+    pub body: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum PullRequestEventKind {
+    Comment,
+    Approved,
+    ChangesRequested,
+    Reviewed,
+    /// A review of the viewer that GitHub has not published yet.
+    PendingReview,
+    Commit,
+    Merged,
+    Closed,
+    Reopened,
+    ForcePushed,
+    ReadyForReview,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+pub struct ReviewThread {
+    pub id: String,
+    /// The review that started the thread.
+    pub review: Option<String>,
+    pub path: String,
+    pub line: Option<u32>,
+    pub side: DiffSide,
+    pub resolved: bool,
+    /// The lines changed after the first comment, so `line` no longer names them.
+    pub outdated: bool,
+    pub can_reply: bool,
+    pub can_resolve: bool,
+    /// The diff lines the first comment is about.
+    pub hunk: String,
+    pub comments: Vec<ReviewComment>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+pub struct ReviewComment {
+    pub id: String,
+    pub author: Option<Author>,
+    pub created_at: String,
+    pub body: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum DiffSide {
+    Left,
+    Right,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewEvent {
+    Approve,
+    RequestChanges,
+    Comment,
+}
+
+/// What the viewer does to a pull request. GitHub applies it at once, with no offline queue.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Type)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum PullRequestAction {
+    Comment {
+        body: String,
+    },
+    /// `pending` says the viewer already has an unpublished review to submit.
+    Review {
+        event: ReviewEvent,
+        body: String,
+        pending: bool,
+    },
+    /// A comment on one diff line. It waits in the pending review of the viewer.
+    Thread {
+        path: String,
+        line: u32,
+        side: DiffSide,
+        body: String,
+    },
+    Reply {
+        thread: String,
+        body: String,
+    },
+    Resolve {
+        thread: String,
+        resolved: bool,
+    },
+    Merge {
+        method: MergeMethod,
+        head: String,
+    },
+    Close,
+    Reopen,
+}
+
+/// One changed file with its unified diff. GitHub sends no patch for a binary or a large file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+pub struct PullRequestPatch {
+    pub path: String,
+    pub previous_path: Option<String>,
+    pub additions: u32,
+    pub deletions: u32,
+    pub patch: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 pub struct ProjectItemChoice {
     pub id: ContentId,

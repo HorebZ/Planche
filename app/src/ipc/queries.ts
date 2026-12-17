@@ -11,6 +11,7 @@ import {
   events,
   type Intent,
   type ProjectId,
+  type PullRequestAction,
   type SyncPrefs,
   type SyncStatus,
   type ViewId,
@@ -231,6 +232,60 @@ export function createQueryClient() {
 }
 
 export const queryClient = createQueryClient();
+
+export const pullRequestsQuery = (account: string) =>
+  queryOptions({
+    queryKey: ["pull-requests", account],
+    networkMode: "always",
+    refetchOnMount: "always",
+    queryFn: async ({ signal }) => {
+      const result = await commands.pullRequests(account);
+      signal.throwIfAborted();
+
+      return result;
+    },
+  });
+
+export const pullRequestDetailQuery = (account: string, content: string) =>
+  queryOptions({
+    queryKey: ["pull-request-detail", account, content],
+    networkMode: "always",
+    queryFn: async ({ signal }) => {
+      const result = await commands.pullRequestDetail(account, content);
+      signal.throwIfAborted();
+
+      return result;
+    },
+  });
+
+export const pullRequestPatchesQuery = (account: string, repository: string, number: number) =>
+  queryOptions({
+    queryKey: ["pull-request-patches", account, repository, number],
+    networkMode: "always",
+    queryFn: async ({ signal }) => {
+      const result = await commands.pullRequestPatches(account, repository, number);
+      signal.throwIfAborted();
+
+      return result;
+    },
+  });
+
+/** Sends one action to GitHub, then reloads what the action changes. */
+export function usePullRequestAction(account: string, content: string) {
+  return useMutation({
+    networkMode: "always",
+    mutationFn: (action: PullRequestAction) => commands.pullRequestAction(account, content, action),
+    onSuccess: (_, action) => {
+      void queryClient.invalidateQueries({ queryKey: ["pull-request-detail", account, content] });
+
+      // A decision or a state change moves the pull request between the groups of the list.
+      if (action.type !== "comment" && action.type !== "reply" && action.type !== "thread") {
+        void queryClient.invalidateQueries({ queryKey: ["pull-requests", account] });
+      }
+    },
+    onError: (error) => notify(errorMessage(error), "error"),
+  });
+}
 
 export const boardQuery = (projectId: ProjectId, viewId: ViewId | null) =>
   queryOptions({

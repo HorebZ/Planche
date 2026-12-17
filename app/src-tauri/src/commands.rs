@@ -10,7 +10,8 @@ use planche_core::cache::Cache;
 use planche_core::description::Descriptions;
 use planche_core::domain::{
     Board, ContentId, Issue, IssueActivity, IssueDescription, IssueLoad, ItemId, ProjectId,
-    ProjectItemChoice, ProjectList, ProjectMeta, RepositoryIssueFilter, RepositoryIssueOptions,
+    ProjectItemChoice, ProjectList, ProjectMeta, PullRequestAction, PullRequestDetail,
+    PullRequestPatch, PullRequests, RepositoryIssueFilter, RepositoryIssueOptions,
     RepositoryIssueShortcut, RepositoryIssues, RepositoryIssuesLoad, RepositoryPage,
     RepositorySource, SelectedRepository, User, UserId, ViewId,
 };
@@ -992,6 +993,73 @@ pub async fn find_project_items(
         .read_for_account(
             &account,
             ops::find_project_items(&client, &account, repository.as_deref(), &query),
+        )
+        .await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn pull_requests(core: State<'_, Core>, account: UserId) -> Result<PullRequests> {
+    let client = core.client()?;
+
+    Ok(core
+        .descriptions
+        .read_for_account(&account, ops::pull_requests(&client, &account))
+        .await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn pull_request_detail(
+    core: State<'_, Core>,
+    account: UserId,
+    content: ContentId,
+) -> Result<Option<PullRequestDetail>> {
+    let client = core.client()?;
+
+    Ok(core
+        .descriptions
+        .read_for_account(
+            &account,
+            ops::pull_request_detail(&client, &account, &content),
+        )
+        .await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn pull_request_action(
+    core: State<'_, Core>,
+    account: UserId,
+    content: ContentId,
+    action: PullRequestAction,
+) -> Result<()> {
+    let client = core.client()?;
+
+    Ok(core
+        .descriptions
+        .read_for_account(
+            &account,
+            ops::pull_request_action(&client, &content, &action),
+        )
+        .await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn pull_request_patches(
+    core: State<'_, Core>,
+    account: UserId,
+    repository: String,
+    number: u32,
+) -> Result<Vec<PullRequestPatch>> {
+    let client = core.client()?;
+
+    Ok(core
+        .descriptions
+        .read_for_account(
+            &account,
+            ops::pull_request_patches(&client, &repository, number),
         )
         .await?)
 }

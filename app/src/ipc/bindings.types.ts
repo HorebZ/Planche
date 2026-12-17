@@ -140,6 +140,33 @@ export const commands = {
 	findIssueDependencies: (account: UserId, repository: string | null, query: string) => __TAURI_INVOKE<DependencyIssue[]>("find_issue_dependencies", { account, repository, query }),
 	issueDependencyPending: (account: UserId, content: ContentId) => __TAURI_INVOKE<boolean>("issue_dependency_pending", { account, content }),
 	findProjectItems: (account: UserId, repository: string | null, query: string) => __TAURI_INVOKE<ProjectItemChoice[]>("find_project_items", { account, repository, query }),
+	pullRequests: (account: UserId) => __TAURI_INVOKE<PullRequests>("pull_requests", { account }),
+	pullRequestDetail: (account: UserId, content: ContentId) => __TAURI_INVOKE<{
+	id: ContentId,
+	state: PullRequestState,
+	/**  The viewer wrote the pull request, so GitHub refuses a review decision from them. */
+	own: boolean,
+	/**  The head commit this detail describes. A merge names it, so GitHub refuses a later push. */
+	head: string,
+	can_merge: boolean,
+	merge_method: MergeMethod,
+	can_close: boolean,
+	can_reopen: boolean,
+	/**  The viewer has review comments that wait for a submitted review. */
+	pending_review: boolean,
+	/**  The last 100 events. */
+	timeline: PullRequestEvent[],
+	/**  The first 100 review threads. */
+	threads: ReviewThread[],
+	reviewers: PullRequestReviewer[],
+	checks: PullRequestChecks | null,
+	branch: BranchState | null,
+	/**  The first 100 files. */
+	files: PullRequestFile[],
+	file_count: number,
+} | null>("pull_request_detail", { account, content }),
+	pullRequestAction: (account: UserId, content: ContentId, action: PullRequestAction) => __TAURI_INVOKE<null>("pull_request_action", { account, content, action }),
+	pullRequestPatches: (account: UserId, repository: string, number: number) => __TAURI_INVOKE<PullRequestPatch[]>("pull_request_patches", { account, repository, number }),
 	resolveSubIssueCandidate: (account: UserId, url: string) => __TAURI_INVOKE<SubIssueCandidate>("resolve_sub_issue_candidate", { account, url }),
 	subIssueChangePending: (account: UserId, content: ContentId) => __TAURI_INVOKE<boolean>("sub_issue_change_pending", { account, content }),
 	issueDeletionPending: (account: UserId, content: ContentId) => __TAURI_INVOKE<boolean>("issue_deletion_pending", { account, content }),
@@ -253,6 +280,8 @@ export type BoardView = {
 	manual_order: boolean,
 };
 
+export type BranchState = "conflicts" | "behind" | "mergeable";
+
 export type CachedIssueLabels = {
 	catalog: Label[] | null,
 	pending: boolean,
@@ -289,6 +318,8 @@ export type CardDetails = {
 	/**  The linked PR when there is exactly one; otherwise the count is displayed. */
 	pull_request?: LinkedPullRequest | null,
 };
+
+export type CheckState = "success" | "failure" | "pending";
 
 export type ClosingPullRequest = {
 	id: string,
@@ -359,6 +390,8 @@ export type DeviceCode = {
 	user_code: string,
 	interval: number,
 };
+
+export type DiffSide = "left" | "right";
 
 export type DispatchOutcome = { type: "accepted"; seq: number } | { type: "rejected"; error: AppError };
 
@@ -487,6 +520,8 @@ export type LinkedPullRequest = {
 	is_draft: boolean,
 };
 
+export type MergeMethod = "merge" | "squash" | "rebase";
+
 /**  GitHub refused a queued intent for good, and the board rolled back. */
 export type MutationFailed = {
 	intent: Intent,
@@ -584,7 +619,118 @@ export type PublishedIssue = {
 	url: string,
 };
 
+/**  What the viewer does to a pull request. GitHub applies it at once, with no offline queue. */
+export type PullRequestAction = { type: "comment"; body: string } | 
+/**  `pending` says the viewer already has an unpublished review to submit. */
+{ type: "review"; event: ReviewEvent; body: string; pending: boolean } | 
+/**  A comment on one diff line. It waits in the pending review of the viewer. */
+{ type: "thread"; path: string; line: number; side: DiffSide; body: string } | { type: "reply"; thread: string; body: string } | { type: "resolve"; thread: string; resolved: boolean } | { type: "merge"; method: MergeMethod; head: string } | { type: "close" } | { type: "reopen" };
+
+export type PullRequestChecks = {
+	state: CheckState,
+	passed: number,
+	failed: number,
+	pending: number,
+	skipped: number,
+};
+
+/**  What the detail pane loads for one pull request. A section GitHub refuses stays empty. */
+export type PullRequestDetail = {
+	id: ContentId,
+	state: PullRequestState,
+	/**  The viewer wrote the pull request, so GitHub refuses a review decision from them. */
+	own: boolean,
+	/**  The head commit this detail describes. A merge names it, so GitHub refuses a later push. */
+	head: string,
+	can_merge: boolean,
+	merge_method: MergeMethod,
+	can_close: boolean,
+	can_reopen: boolean,
+	/**  The viewer has review comments that wait for a submitted review. */
+	pending_review: boolean,
+	/**  The last 100 events. */
+	timeline: PullRequestEvent[],
+	/**  The first 100 review threads. */
+	threads: ReviewThread[],
+	reviewers: PullRequestReviewer[],
+	checks: PullRequestChecks | null,
+	branch: BranchState | null,
+	/**  The first 100 files. */
+	files: PullRequestFile[],
+	file_count: number,
+};
+
+export type PullRequestEntry = {
+	id: ContentId,
+	repository: string,
+	number: number,
+	title: string,
+	url: string,
+	body: string,
+	author: Author | null,
+	is_draft: boolean,
+	updated_at: string,
+	additions: number,
+	deletions: number,
+	changed_files: number,
+	base: string,
+	head: string,
+	review_decision: ReviewDecision | null,
+	labels: Label[],
+	reviews: PullRequestReview[],
+};
+
+export type PullRequestEvent = {
+	id: string,
+	kind: PullRequestEventKind,
+	author: Author | null,
+	created_at: string,
+	/**  The text of a comment or a review, or the headline of a commit. */
+	body: string | null,
+};
+
+export type PullRequestEventKind = "comment" | "approved" | "changes_requested" | "reviewed" | 
+/**  A review of the viewer that GitHub has not published yet. */
+"pending_review" | "commit" | "merged" | "closed" | "reopened" | "force_pushed" | "ready_for_review";
+
+export type PullRequestFile = {
+	path: string,
+	additions: number,
+	deletions: number,
+	test: boolean,
+};
+
+/**  One changed file with its unified diff. GitHub sends no patch for a binary or a large file. */
+export type PullRequestPatch = {
+	path: string,
+	previous_path: string | null,
+	additions: number,
+	deletions: number,
+	patch: string | null,
+};
+
+export type PullRequestReview = {
+	author: Author,
+	decision: ReviewDecision,
+};
+
+export type PullRequestReviewer = {
+	name: string,
+	avatar_url: string | null,
+	kind: ReviewerKind,
+	state: ReviewerState,
+};
+
 export type PullRequestState = "open" | "closed" | "merged";
+
+/**  The open pull requests that involve the viewer, as GitHub search returns them. */
+export type PullRequests = {
+	/**  A review is requested from the viewer by name. */
+	review: PullRequestEntry[],
+	/**  A review is requested from a team of the viewer. */
+	team_review: PullRequestEntry[],
+	created: PullRequestEntry[],
+};
 
 export type RateUsage = {
 	/**  Sum of `rateLimit.cost` over every request made by this client. */
@@ -659,6 +805,40 @@ export type RepositorySummary = {
 	has_issues: boolean,
 	archived: boolean,
 };
+
+export type ReviewComment = {
+	id: string,
+	author: Author | null,
+	created_at: string,
+	body: string,
+};
+
+export type ReviewDecision = "approved" | "changes_requested" | "review_required";
+
+export type ReviewEvent = "approve" | "request_changes" | "comment";
+
+export type ReviewThread = {
+	id: string,
+	/**  The review that started the thread. */
+	review: string | null,
+	path: string,
+	line: number | null,
+	side: DiffSide,
+	resolved: boolean,
+	/**  The lines changed after the first comment, so `line` no longer names them. */
+	outdated: boolean,
+	can_reply: boolean,
+	can_resolve: boolean,
+	/**  The diff lines the first comment is about. */
+	hunk: string,
+	comments: ReviewComment[],
+};
+
+export type ReviewerKind = "user" | "team" | "agent";
+
+export type ReviewerState = 
+/**  Requested, with no review since the request. */
+"pending" | "approved" | "changes_requested" | "commented";
 
 export type SavedAccount = {
 	id: UserId,

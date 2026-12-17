@@ -27,6 +27,8 @@ import type {
   ProjectMeta,
   PublicationChange,
   PublicationReceipt,
+  PullRequestAction,
+  PullRequestEvent,
   RelatedIssue,
   RepositoryIssueFilter,
   RepositoryIssueShortcut,
@@ -39,6 +41,7 @@ import { issueActivity } from "./activity.fixtures";
 import { draft, pullRequest } from "./card.fixtures";
 import { issueDescription, MARKDOWN_BODY } from "./description.fixtures";
 import { issueRecord } from "./issue.fixtures";
+import { pullRequestDetail, pullRequestPatches, pullRequests } from "./pull-request.fixtures";
 import { repository } from "./repository.fixtures";
 import {
   repositoryIssueOptions,
@@ -66,6 +69,7 @@ import { user } from "./user.fixtures";
 export const calls: Record<string, number> = {};
 
 export function installMockBackend(scenario: Scenario) {
+  const postedPullRequestEvents: PullRequestEvent[] = [];
   for (const command of Object.keys(calls)) {
     delete calls[command];
   }
@@ -726,6 +730,35 @@ export function installMockBackend(scenario: Scenario) {
           },
         ],
       };
+    },
+    pull_requests: () => pullRequests(),
+    pull_request_detail: (args) => {
+      const detail = pullRequestDetail({ id: String(args.content) });
+
+      return { ...detail, timeline: [...detail.timeline, ...postedPullRequestEvents] };
+    },
+    pull_request_patches: () => pullRequestPatches(),
+    pull_request_action: (args) => {
+      const action = args.action as PullRequestAction;
+
+      if (action.type === "comment" || action.type === "review") {
+        postedPullRequestEvents.push({
+          id: `posted-${postedPullRequestEvents.length}`,
+          kind:
+            action.type === "comment"
+              ? "comment"
+              : action.event === "approve"
+                ? "approved"
+                : action.event === "request_changes"
+                  ? "changes_requested"
+                  : "reviewed",
+          author: { login: "you", avatar_url: "" },
+          created_at: new Date().toISOString(),
+          body: action.body || null,
+        });
+      }
+
+      return null;
     },
     find_project_items: (args): ProjectItemChoice[] => {
       const query = String(args.query ?? "").toLowerCase();

@@ -12,6 +12,7 @@ import {
 } from "@/ipc/queries";
 import { useSettledError } from "@/lib/useSettledError";
 import { Onboarding } from "@/onboarding/Onboarding";
+import { PullRequestsShell } from "@/shell/PullRequests";
 import { RepositoryShell } from "@/shell/RepositoryShell";
 import { Shell } from "@/shell/Shell";
 import { usePreferences } from "@/stores/preferences";
@@ -72,6 +73,7 @@ function Root() {
   const current = useCurrentProject();
   const repository = useRepositoryViews((state) => state.active);
   const picked = useUi((s) => s.projectId);
+  const pullRequests = useUi((s) => s.pullRequests);
   const projectId = picked ?? current.data ?? null;
   const open = useOpenProject();
   const authError = useSettledError(
@@ -95,6 +97,15 @@ function Root() {
         pending={auth.isPending || auth.isFetching || current.isPending}
         error={authError ?? undefined}
         onUnlock={() => void auth.refetch()}
+      />
+    );
+  }
+
+  if (auth.data?.id && pullRequests) {
+    return (
+      <PullRequestsShell
+        key={auth.data.id}
+        account={auth.data.id}
       />
     );
   }

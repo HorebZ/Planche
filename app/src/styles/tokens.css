@@ -29,6 +29,7 @@
   --pl-danger-soft: light-dark(oklch(0.52 0.19 20 / 0.08), oklch(0.69 0.17 22 / 0.12));
   --pl-danger-surface: color-mix(in srgb, var(--pl-danger) 12%, var(--pl-elevated));
   --pl-success: light-dark(oklch(0.55 0.13 150), oklch(0.72 0.13 150));
+  --pl-success-soft: light-dark(oklch(0.55 0.13 150 / 0.1), oklch(0.72 0.13 150 / 0.14));
   --pl-warning: light-dark(oklch(0.66 0.14 75), oklch(0.8 0.13 80));
   --pl-s-draft: var(--pl-fg-3);
   --pl-s-todo: var(--pl-fg-3);
@@ -184,6 +185,7 @@
   --pl-danger: light-dark(#a00020, #ffb3bd);
   --pl-danger-soft: light-dark(#ffe8ed, #3f1420);
   --pl-success: light-dark(#145c2e, #9ce5b1);
+  --pl-success-soft: light-dark(#e3f6e8, #143320);
   --pl-warning: light-dark(#664b00, #ffe07a);
   --pl-s-draft: var(--pl-fg-3);
   --pl-s-todo: var(--pl-fg-3);
