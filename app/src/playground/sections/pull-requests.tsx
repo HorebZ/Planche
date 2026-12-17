@@ -10,29 +10,92 @@ import { SidebarLink } from "@/components/ui/sidebar";
 import {
   pullRequestDetail,
   pullRequestEntry,
+  pullRequestGroup,
   pullRequestPatches,
   pullRequests,
 } from "@/ipc/_fixtures/pull-request.fixtures";
 import { Row, Section, State } from "../kit";
 
-function ListPreview({ state }: { state?: "empty" | "loading" }) {
-  const [tab, setTab] = useState<PullRequestTab>("review");
+const merged = Array.from({ length: 12 }, (_, index) =>
+  pullRequestEntry({
+    id: `PR_merged_${index}`,
+    number: 100 + index,
+    title: `fix(sync): merged change ${index + 1}`,
+    state: "merged",
+    updated_at: "2026-11-01T12:00:00Z",
+  }),
+);
+const groupedPulls = pullRequests({
+  reviewing: pullRequestGroup([
+    pullRequestEntry({
+      id: "PR_reviewing",
+      title: "refactor(board): split the column reducer",
+      checks: "failure",
+      changed_files: 6,
+    }),
+  ]),
+  done: pullRequestGroup([
+    pullRequestEntry({ id: "PR_done", title: "chore: bump tauri", state: "merged" }),
+  ]),
+  open: pullRequestGroup([
+    pullRequestEntry({
+      id: "PR_open",
+      title: "feat(list): group pull requests",
+      checks: "pending",
+      additions: 340,
+    }),
+  ]),
+  merged: { total: 25, entries: merged },
+  closed: pullRequestGroup([
+    pullRequestEntry({
+      id: "PR_closed",
+      title: "feat: try a sidebar badge",
+      state: "closed",
+      checks: null,
+    }),
+  ]),
+});
+
+function ListPreview({
+  state,
+  initialTab = "review",
+}: {
+  state?: "empty" | "loading";
+  initialTab?: PullRequestTab;
+}) {
+  const [tab, setTab] = useState<PullRequestTab>(initialTab);
   const [selected, setSelected] = useState<string | null>("PR_review");
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [revealed, setRevealed] = useState<string[]>([]);
+  const empty = pullRequestGroup();
 
   return (
-    <div className="flex w-[340px] rounded-xl bg-bg-sunken p-2">
+    <div className="flex h-[520px] w-[340px] rounded-xl bg-bg-sunken p-2">
       <PullRequestList
         pulls={
           state === "loading"
             ? null
             : state === "empty"
-              ? { review: [], team_review: [], created: [] }
-              : pullRequests()
+              ? {
+                  review: empty,
+                  team_review: empty,
+                  reviewing: empty,
+                  done: empty,
+                  open: empty,
+                  draft: empty,
+                  merged: empty,
+                  closed: empty,
+                }
+              : groupedPulls
         }
         tab={tab}
         onTabChange={setTab}
         selected={selected}
         onSelect={setSelected}
+        expanded={expanded}
+        onExpandedChange={(group, open) => setExpanded((groups) => ({ ...groups, [group]: open }))}
+        revealed={revealed}
+        onReveal={(group) => setRevealed((groups) => [...groups, group])}
       />
     </div>
   );
@@ -64,8 +127,11 @@ export function PullRequestsPreview() {
             ))}
           </Row>
           <Row label="List">
-            <State label="to review and created">
+            <State label="to review">
               <ListPreview />
+            </State>
+            <State label="created">
+              <ListPreview initialTab="created" />
             </State>
             <State label="empty">
               <ListPreview state="empty" />

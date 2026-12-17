@@ -771,10 +771,28 @@ pub(super) struct SearchProjectItemsData {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct PullRequestsData {
-    pub viewer: DescriptionViewer,
-    pub review: Nodes<PullRequestEntry>,
-    pub team_review: Nodes<PullRequestEntry>,
-    pub created: Nodes<PullRequestEntry>,
+    pub viewer: PullRequestsViewer,
+    pub review: PullRequestSearch,
+    pub team_review: PullRequestSearch,
+    pub reviewing: PullRequestSearch,
+    pub reviewed: PullRequestSearch,
+    pub open: PullRequestSearch,
+    pub draft: PullRequestSearch,
+    pub merged: PullRequestSearch,
+    pub closed: PullRequestSearch,
+}
+
+#[derive(Deserialize)]
+pub(super) struct PullRequestsViewer {
+    pub id: String,
+    pub login: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct PullRequestSearch {
+    pub issue_count: u32,
+    pub nodes: Vec<Option<PullRequestEntry>>,
 }
 
 #[derive(Deserialize)]
@@ -785,6 +803,7 @@ pub(super) struct PullRequestEntry {
     pub title: String,
     pub url: String,
     pub body: String,
+    pub state: PullRequestState,
     pub is_draft: bool,
     pub updated_at: String,
     pub additions: u32,
@@ -797,6 +816,8 @@ pub(super) struct PullRequestEntry {
     pub author: Option<Author>,
     pub labels: Option<Nodes<Label>>,
     pub latest_opinionated_reviews: Option<Nodes<PullRequestReview>>,
+    /// Missing when the GitHub App cannot read checks.
+    pub commits: Option<Nodes<PullRequestCommit>>,
 }
 
 #[derive(Deserialize)]

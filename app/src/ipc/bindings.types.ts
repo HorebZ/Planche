@@ -668,6 +668,7 @@ export type PullRequestEntry = {
 	url: string,
 	body: string,
 	author: Author | null,
+	state: PullRequestState,
 	is_draft: boolean,
 	updated_at: string,
 	additions: number,
@@ -678,6 +679,8 @@ export type PullRequestEntry = {
 	review_decision: ReviewDecision | null,
 	labels: Label[],
 	reviews: PullRequestReview[],
+	/**  The checks of the last commit, when GitHub reports any. */
+	checks: CheckState | null,
 };
 
 export type PullRequestEvent = {
@@ -698,6 +701,12 @@ export type PullRequestFile = {
 	additions: number,
 	deletions: number,
 	test: boolean,
+};
+
+/**  The first page of a group, and how many pull requests GitHub counts in it. */
+export type PullRequestGroup = {
+	total: number,
+	entries: PullRequestEntry[],
 };
 
 /**  One changed file with its unified diff. GitHub sends no patch for a binary or a large file. */
@@ -723,13 +732,23 @@ export type PullRequestReviewer = {
 
 export type PullRequestState = "open" | "closed" | "merged";
 
-/**  The open pull requests that involve the viewer, as GitHub search returns them. */
+/**  The pull requests that involve the viewer, in the groups of the list. */
 export type PullRequests = {
 	/**  A review is requested from the viewer by name. */
-	review: PullRequestEntry[],
+	review: PullRequestGroup,
 	/**  A review is requested from a team of the viewer. */
-	team_review: PullRequestEntry[],
-	created: PullRequestEntry[],
+	team_review: PullRequestGroup,
+	/**  Open, reviewed by the viewer without approval, and no longer awaiting the viewer. */
+	reviewing: PullRequestGroup,
+	/**  Approved by the viewer, or closed after the viewer's review, in the last 30 days. */
+	done: PullRequestGroup,
+	/**  Open and ready for review, by the viewer. */
+	open: PullRequestGroup,
+	draft: PullRequestGroup,
+	/**  Merged in the last 30 days. */
+	merged: PullRequestGroup,
+	/**  Closed without merge in the last 30 days. */
+	closed: PullRequestGroup,
 };
 
 export type RateUsage = {

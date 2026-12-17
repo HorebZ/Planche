@@ -10,6 +10,7 @@ import {
   PullRequestList,
   type PullRequestTab,
   type PullRequestView,
+  visiblePullRequests,
 } from "@/components/ui/pull-requests";
 import {
   errorMessage,
@@ -22,6 +23,7 @@ import {
 import { shortcutLabel } from "@/keyboard/shortcuts";
 import { useShortcuts } from "@/keyboard/useShortcuts";
 import { cn } from "@/lib/cn";
+import { usePreferences } from "@/stores/preferences";
 import { useUi } from "@/stores/ui";
 import { AppSidebar } from "./Sidebar";
 
@@ -32,11 +34,9 @@ export function PullRequestsShell({ account }: { account: string }) {
   const [tab, setTab] = useState<PullRequestTab>("review");
   const [view, setView] = useState<PullRequestView>("overview");
   const [selected, setSelected] = useState<string | null>(null);
-  const listed = pulls.data
-    ? tab === "review"
-      ? [...pulls.data.review, ...pulls.data.team_review]
-      : pulls.data.created
-    : [];
+  const expanded = usePreferences((state) => state.pullRequestGroups);
+  const [revealed, setRevealed] = useState<string[]>([]);
+  const listed = pulls.data ? visiblePullRequests(pulls.data, tab, expanded, revealed) : [];
   const pull = listed.find((entry) => entry.id === selected) ?? listed[0];
   const detail = useQuery({
     ...pullRequestDetailQuery(account, pull?.id ?? ""),
@@ -92,6 +92,10 @@ export function PullRequestsShell({ account }: { account: string }) {
             onTabChange={setTab}
             selected={pull?.id ?? null}
             onSelect={setSelected}
+            expanded={expanded}
+            onExpandedChange={usePreferences.getState().setPullRequestGroupExpanded}
+            revealed={revealed}
+            onReveal={(group) => setRevealed((groups) => [...groups, group])}
             action={
               <Button
                 size="icon"
@@ -113,7 +117,10 @@ export function PullRequestsShell({ account }: { account: string }) {
               pull={pull}
               // A refused detail keeps the summary of the list on screen.
               detail={detail.isError ? null : detail.data}
-              awaitingReview={tab === "review"}
+              awaitingReview={[
+                ...(pulls.data?.review.entries ?? []),
+                ...(pulls.data?.team_review.entries ?? []),
+              ].some((entry) => entry.id === pull.id)}
               view={view}
               onViewChange={setView}
               patches={patches.isError ? null : patches.data}

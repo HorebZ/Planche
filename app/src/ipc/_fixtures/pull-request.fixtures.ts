@@ -1,6 +1,7 @@
 import type {
   PullRequestDetail,
   PullRequestEntry,
+  PullRequestGroup,
   PullRequestPatch,
   PullRequests,
 } from "../bindings.types";
@@ -14,6 +15,7 @@ export const pullRequestEntry = fixtureFactory<PullRequestEntry>({
   url: "https://github.com/HorebZ/Planche/pull/91",
   body: "## Problem\n\nReviews live in the browser.\n\n## Solution\n\nList them in Planche. See #1.",
   author: { login: "octocat", avatar_url: "" },
+  state: "open",
   is_draft: false,
   updated_at: "2026-11-05T12:00:00Z",
   additions: 29,
@@ -24,11 +26,18 @@ export const pullRequestEntry = fixtureFactory<PullRequestEntry>({
   review_decision: "review_required",
   labels: [{ id: "L_feature", name: "feature", color: "0e8a16" }],
   reviews: [{ author: { login: "hubot", avatar_url: "" }, decision: "approved" }],
+  checks: "success",
+});
+
+/** A group whose total is the number of its entries. */
+export const pullRequestGroup = (entries: PullRequestEntry[] = []): PullRequestGroup => ({
+  total: entries.length,
+  entries,
 });
 
 export const pullRequests = fixtureFactory<PullRequests>({
-  review: [pullRequestEntry()],
-  team_review: [
+  review: pullRequestGroup([pullRequestEntry()]),
+  team_review: pullRequestGroup([
     pullRequestEntry({
       id: "PR_team",
       number: 92,
@@ -47,8 +56,11 @@ export const pullRequests = fixtureFactory<PullRequests>({
       review_decision: "approved",
       labels: [],
     }),
-  ],
-  created: [
+  ]),
+  reviewing: pullRequestGroup(),
+  done: pullRequestGroup(),
+  open: pullRequestGroup(),
+  draft: pullRequestGroup([
     pullRequestEntry({
       id: "PR_created",
       number: 93,
@@ -60,7 +72,9 @@ export const pullRequests = fixtureFactory<PullRequests>({
       reviews: [],
       body: "",
     }),
-  ],
+  ]),
+  merged: pullRequestGroup(),
+  closed: pullRequestGroup(),
 });
 
 export const pullRequestDetail = fixtureFactory<PullRequestDetail>({

@@ -468,14 +468,31 @@ pub enum ProjectItemKind {
     PullRequest,
 }
 
-/// The open pull requests that involve the viewer, as GitHub search returns them.
+/// The pull requests that involve the viewer, in the groups of the list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 pub struct PullRequests {
     /// A review is requested from the viewer by name.
-    pub review: Vec<PullRequestEntry>,
+    pub review: PullRequestGroup,
     /// A review is requested from a team of the viewer.
-    pub team_review: Vec<PullRequestEntry>,
-    pub created: Vec<PullRequestEntry>,
+    pub team_review: PullRequestGroup,
+    /// Open, reviewed by the viewer without approval, and no longer awaiting the viewer.
+    pub reviewing: PullRequestGroup,
+    /// Approved by the viewer, or closed after the viewer's review, in the last 30 days.
+    pub done: PullRequestGroup,
+    /// Open and ready for review, by the viewer.
+    pub open: PullRequestGroup,
+    pub draft: PullRequestGroup,
+    /// Merged in the last 30 days.
+    pub merged: PullRequestGroup,
+    /// Closed without merge in the last 30 days.
+    pub closed: PullRequestGroup,
+}
+
+/// The first page of a group, and how many pull requests GitHub counts in it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+pub struct PullRequestGroup {
+    pub total: u32,
+    pub entries: Vec<PullRequestEntry>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
@@ -487,6 +504,7 @@ pub struct PullRequestEntry {
     pub url: String,
     pub body: String,
     pub author: Option<Author>,
+    pub state: PullRequestState,
     pub is_draft: bool,
     pub updated_at: String,
     pub additions: u32,
@@ -497,6 +515,8 @@ pub struct PullRequestEntry {
     pub review_decision: Option<ReviewDecision>,
     pub labels: Vec<Label>,
     pub reviews: Vec<PullRequestReview>,
+    /// The checks of the last commit, when GitHub reports any.
+    pub checks: Option<CheckState>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]

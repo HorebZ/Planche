@@ -1,14 +1,22 @@
 import {
   ArrowLeft,
   ArrowUpRight,
+  Check,
+  ChevronDown,
   ChevronRight,
   CircleCheck,
   CircleDashed,
   CircleX,
+  Clock,
+  GitMerge,
   GitPullRequest,
+  GitPullRequestClosed,
   GitPullRequestDraft,
   MessageCircle,
+  Plus,
   Users,
+  X,
+  Zap,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Avatar } from "@/components/ui/avatar";
@@ -23,9 +31,11 @@ import {
   shortAge,
 } from "@/components/ui/pull-request-activity";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { ViewButton } from "@/components/ui/view-button";
 import type {
   BranchState,
+  CheckState,
   PullRequestChecks,
   PullRequestDetail as PullRequestDetailData,
   PullRequestEntry,
@@ -77,14 +87,98 @@ function DecisionMark({ decision }: { decision: ReviewDecision | null }) {
   return null;
 }
 
-function StateIcon({ draft, className }: { draft: boolean; className?: string }) {
-  const Icon = draft ? GitPullRequestDraft : GitPullRequest;
+const stateIcons = {
+  open: { Icon: GitPullRequest, label: "Open", className: "text-success" },
+  draft: { Icon: GitPullRequestDraft, label: "Draft", className: "text-fg-3" },
+  merged: { Icon: GitMerge, label: "Merged", className: "text-status-review" },
+  closed: { Icon: GitPullRequestClosed, label: "Closed", className: "text-danger" },
+};
+
+function StateIcon({
+  pull,
+  decorative,
+  className,
+}: {
+  pull: Pick<PullRequestEntry, "state" | "is_draft">;
+  /** The state is already written next to the icon. */
+  decorative?: boolean;
+  className?: string;
+}) {
+  const {
+    Icon,
+    label,
+    className: tone,
+  } = stateIcons[pull.state === "open" && pull.is_draft ? "draft" : pull.state];
 
   return (
     <Icon
-      aria-hidden
-      className={cn("size-3.5 shrink-0", draft ? "text-fg-3" : "text-success", className)}
+      role={decorative ? undefined : "img"}
+      aria-label={decorative ? undefined : label}
+      aria-hidden={decorative}
+      className={cn("size-3.5 shrink-0", tone, className)}
     />
+  );
+}
+
+const checkIcons: Record<CheckState, { Icon: typeof Check; label: string; className: string }> = {
+  failure: { Icon: X, label: "Checks failed", className: "text-danger" },
+  pending: { Icon: Clock, label: "Checks running", className: "text-fg-3" },
+  success: { Icon: Check, label: "Checks passed", className: "text-success" },
+};
+
+function ChecksMark({ checks }: { checks: CheckState | null }) {
+  if (!checks) {
+    return null;
+  }
+
+  const { Icon, label, className } = checkIcons[checks];
+
+  return (
+    <Icon
+      role="img"
+      aria-label={label}
+      data-checks={checks}
+      className={cn("size-3.5 shrink-0", className)}
+    />
+  );
+}
+
+/** A pull request of 5 files and 200 changed lines at most reads in one sitting. */
+export function quickToReview(
+  pull: Pick<PullRequestEntry, "changed_files" | "additions" | "deletions">,
+) {
+  return pull.changed_files <= 5 && pull.additions + pull.deletions <= 200;
+}
+
+function QuickMark({ pull }: { pull: PullRequestEntry }) {
+  if (!quickToReview(pull)) {
+    return null;
+  }
+
+  const files = `${pull.changed_files} file${pull.changed_files === 1 ? "" : "s"}`;
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          data-slot="quick-to-review"
+          role="img"
+          aria-label={`Quick to review, ${files} +${pull.additions} −${pull.deletions}`}
+          className="grid shrink-0 place-items-center"
+        >
+          <Zap
+            aria-hidden
+            className="size-3.5 text-fg-3"
+          />
+        </span>
+      </TooltipTrigger>
+      <TooltipContent className="pr-2">
+        Quick to review
+        <span className="tabular-nums opacity-70">
+          {files} +{pull.additions} −{pull.deletions}
+        </span>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -99,6 +193,53 @@ function Title({ title }: { title: string }) {
   );
 }
 
+export type PullRequestGroupId = keyof PullRequests;
+
+/** The groups of each tab, in the order of the list. */
+export const pullRequestGroups: Record<
+  PullRequestTab,
+  { id: PullRequestGroupId; title: string }[]
+> = {
+  review: [
+    { id: "review", title: "Needs your review" },
+    { id: "team_review", title: "Needs review from your team" },
+    { id: "reviewing", title: "You're reviewing" },
+    { id: "done", title: "Done" },
+  ],
+  created: [
+    { id: "open", title: "Open" },
+    { id: "draft", title: "Draft" },
+    { id: "merged", title: "Merged" },
+    { id: "closed", title: "Closed" },
+  ],
+};
+
+/** A group shows this many rows, then "Show N more". */
+export const groupPageSize = 10;
+
+/** Whether a group is open, given the groups the user opened or closed. */
+export function groupExpanded(id: PullRequestGroupId, choices: Record<string, boolean>) {
+  return choices[id] ?? id !== "done";
+}
+
+/** The rows on screen in a tab, in their order: collapsed groups and unrevealed rows are left out. */
+export function visiblePullRequests(
+  pulls: PullRequests,
+  tab: PullRequestTab,
+  expanded: Record<string, boolean>,
+  revealed: string[],
+) {
+  return pullRequestGroups[tab].flatMap(({ id }) => {
+    if (!groupExpanded(id, expanded)) {
+      return [];
+    }
+
+    const entries = pulls[id].entries;
+
+    return revealed.includes(id) ? entries : entries.slice(0, groupPageSize);
+  });
+}
+
 /** The left pane: the pull requests to review, or the ones the viewer created. */
 export function PullRequestList({
   pulls,
@@ -106,6 +247,10 @@ export function PullRequestList({
   onTabChange,
   selected,
   onSelect,
+  expanded,
+  onExpandedChange,
+  revealed,
+  onReveal,
   action,
 }: {
   /** `null` while the first load runs. */
@@ -114,123 +259,165 @@ export function PullRequestList({
   onTabChange: (tab: PullRequestTab) => void;
   selected: string | null;
   onSelect: (id: string) => void;
+  /** The groups the user opened or closed. The others keep their default. */
+  expanded: Record<string, boolean>;
+  onExpandedChange: (group: PullRequestGroupId, expanded: boolean) => void;
+  /** The groups whose rows past the first page are shown. */
+  revealed: string[];
+  onReveal: (group: PullRequestGroupId) => void;
   /** The trailing control of the header, such as Refresh. */
   action?: ReactNode;
 }) {
-  const groups = !pulls
-    ? []
-    : tab === "review"
-      ? [
-          { title: "Needs your review", items: pulls.review },
-          { title: "Needs review from your team", items: pulls.team_review },
-        ]
-      : [{ title: "Created by you", items: pulls.created }];
+  const groups = pulls
+    ? pullRequestGroups[tab]
+        .map((group) => ({ ...group, ...pulls[group.id] }))
+        .filter((group) => group.total > 0 || group.entries.length > 0)
+    : [];
   const tabs = [
     {
       id: "review",
       name: "To review",
-      count: pulls && pulls.review.length + pulls.team_review.length,
+      count: pulls && pulls.review.total + pulls.team_review.total,
     },
-    { id: "created", name: "Created", count: pulls?.created.length },
+    { id: "created", name: "Created", count: pulls && pulls.open.total + pulls.draft.total },
   ] as const;
 
   return (
-    <section
-      data-slot="pull-request-list"
-      aria-label="Pull requests"
-      className="flex min-h-0 flex-1 flex-col"
-    >
-      <header
-        data-tauri-drag-region
-        className="flex h-9 shrink-0 items-center pr-1 pl-2.5"
+    <TooltipProvider>
+      <section
+        data-slot="pull-request-list"
+        aria-label="Pull requests"
+        className="flex min-h-0 flex-1 flex-col"
       >
-        <h1 className="flex-1 font-semibold">Pull requests</h1>
-        {action}
-      </header>
-      <div className="flex shrink-0 gap-1.5 px-2 pt-1 pb-3">
-        {tabs.map((entry) => (
-          <ViewButton
-            key={entry.id}
-            data-tab={entry.id}
-            aria-pressed={tab === entry.id}
-            onClick={() => onTabChange(entry.id)}
-            className="h-6 gap-1.5 px-2.5 text-md"
-          >
-            {entry.name}
-            {entry.count != null ? (
-              <span className="text-fg-3 tabular-nums">{entry.count}</span>
-            ) : null}
-          </ViewButton>
-        ))}
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain pb-2">
-        {!pulls ? (
-          <div
-            aria-hidden
-            className="flex flex-col gap-3 px-2.5 pt-1.5"
-          >
-            {[72, 58, 84, 64, 76].map((width) => (
-              <Skeleton
-                key={width}
-                className="h-3.5"
-                style={{ width: `${width}%` }}
-              />
-            ))}
-          </div>
-        ) : groups.every((group) => group.items.length === 0) ? (
-          <p className="px-2.5 py-8 text-center text-fg-3">
-            {tab === "review"
-              ? "No pull request needs your review."
-              : "You have no open pull request."}
-          </p>
-        ) : null}
-        {groups.map((group) =>
-          group.items.length > 0 ? (
-            <section
-              key={group.title}
-              aria-label={group.title}
-              className="flex flex-col gap-px"
+        <header
+          data-tauri-drag-region
+          className="flex h-9 shrink-0 items-center pr-1 pl-2.5"
+        >
+          <h1 className="flex-1 font-semibold">Pull requests</h1>
+          {action}
+        </header>
+        <div className="flex shrink-0 gap-1.5 px-2 pt-1 pb-3">
+          {tabs.map((entry) => (
+            <ViewButton
+              key={entry.id}
+              data-tab={entry.id}
+              aria-pressed={tab === entry.id}
+              onClick={() => onTabChange(entry.id)}
+              className="h-6 gap-1.5 px-2.5 text-md"
             >
-              <h2 className="flex h-6 items-center gap-1.5 px-2.5 font-medium text-fg-3 text-sm">
-                {group.title}
-                <span className="tabular-nums">{group.items.length}</span>
-              </h2>
-              {group.items.map((pull) => (
-                <button
-                  key={pull.id}
-                  type="button"
-                  data-slot="pull-request-row"
-                  data-item-id={pull.id}
-                  aria-current={pull.id === selected ? "true" : undefined}
-                  title={`${pull.repository}#${pull.number} · ${pull.title}`}
-                  onClick={() => onSelect(pull.id)}
-                  className="flex h-8 w-full shrink-0 items-center gap-2 rounded-md pr-2 pl-2.5 text-left outline-none transition-colors hover:bg-hover focus-visible:shadow-ring aria-[current=true]:bg-active"
-                >
-                  <StateIcon draft={pull.is_draft} />
-                  <span className="min-w-0 flex-1 truncate font-medium">
-                    <Title title={pull.title} />
-                  </span>
-                  <DecisionMark decision={pull.review_decision} />
-                  {pull.author ? (
-                    <Avatar
-                      src={pull.author.avatar_url}
-                      alt={pull.author.login}
-                      size={16}
-                    />
-                  ) : null}
-                  <time
-                    dateTime={pull.updated_at}
-                    className="w-6 shrink-0 text-right text-fg-3 text-sm tabular-nums"
-                  >
-                    {shortAge(pull.updated_at)}
-                  </time>
-                </button>
+              {entry.name}
+              {entry.count ? <span className="text-fg-3 tabular-nums">{entry.count}</span> : null}
+            </ViewButton>
+          ))}
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain pb-2">
+          {!pulls ? (
+            <div
+              aria-hidden
+              className="flex flex-col gap-3 px-2.5 pt-1.5"
+            >
+              {[72, 58, 84, 64, 76].map((width) => (
+                <Skeleton
+                  key={width}
+                  className="h-3.5"
+                  style={{ width: `${width}%` }}
+                />
               ))}
-            </section>
-          ) : null,
-        )}
-      </div>
-    </section>
+            </div>
+          ) : groups.length === 0 ? (
+            <p className="px-2.5 py-8 text-center text-fg-3">
+              {tab === "review"
+                ? "No pull request needs your review."
+                : "You have no pull request."}
+            </p>
+          ) : null}
+          {groups.map((group) => {
+            const open = groupExpanded(group.id, expanded);
+            const rows = revealed.includes(group.id)
+              ? group.entries
+              : group.entries.slice(0, groupPageSize);
+            const more = group.entries.length - rows.length;
+            const Chevron = open ? ChevronDown : ChevronRight;
+
+            return (
+              <section
+                key={group.id}
+                data-slot="pull-request-group"
+                data-group={group.id}
+                aria-label={group.title}
+                className="flex flex-col gap-px"
+              >
+                <h2 className="flex">
+                  <button
+                    type="button"
+                    data-slot="pull-request-group-toggle"
+                    aria-expanded={open}
+                    onClick={() => onExpandedChange(group.id, !open)}
+                    className="flex h-6 items-center gap-1.5 rounded-sm px-2.5 font-medium text-fg-3 text-sm outline-none transition-colors hover:text-fg-2 focus-visible:shadow-ring"
+                  >
+                    {group.title}
+                    <span className="tabular-nums">{group.total}</span>
+                    <Chevron
+                      aria-hidden
+                      className="size-3"
+                    />
+                  </button>
+                </h2>
+                {open
+                  ? rows.map((pull) => (
+                      <button
+                        key={pull.id}
+                        type="button"
+                        data-slot="pull-request-row"
+                        data-item-id={pull.id}
+                        aria-current={pull.id === selected ? "true" : undefined}
+                        title={`${pull.repository}#${pull.number} · ${pull.title}`}
+                        onClick={() => onSelect(pull.id)}
+                        className="flex h-8 w-full shrink-0 items-center gap-2 rounded-md pr-2 pl-2.5 text-left outline-none transition-colors hover:bg-hover focus-visible:shadow-ring aria-[current=true]:bg-active"
+                      >
+                        <StateIcon pull={pull} />
+                        <span className="min-w-0 flex-1 truncate font-medium">
+                          <Title title={pull.title} />
+                        </span>
+                        <QuickMark pull={pull} />
+                        <ChecksMark checks={pull.checks} />
+                        <DecisionMark decision={pull.review_decision} />
+                        {pull.author ? (
+                          <Avatar
+                            src={pull.author.avatar_url}
+                            alt={pull.author.login}
+                            size={16}
+                          />
+                        ) : null}
+                        <time
+                          dateTime={pull.updated_at}
+                          className="w-6 shrink-0 text-right text-fg-3 text-sm tabular-nums"
+                        >
+                          {shortAge(pull.updated_at)}
+                        </time>
+                      </button>
+                    ))
+                  : null}
+                {open && more > 0 ? (
+                  <button
+                    type="button"
+                    data-slot="pull-request-show-more"
+                    onClick={() => onReveal(group.id)}
+                    className="flex h-8 w-full shrink-0 items-center gap-2 rounded-md pr-2 pl-2.5 text-left text-fg-2 outline-none transition-colors hover:bg-hover focus-visible:shadow-ring"
+                  >
+                    <Plus
+                      aria-hidden
+                      className="size-3.5 shrink-0"
+                    />
+                    Show {more} more
+                  </button>
+                ) : null}
+              </section>
+            );
+          })}
+        </div>
+      </section>
+    </TooltipProvider>
   );
 }
 
@@ -472,7 +659,7 @@ export function PullRequestDetail({
           aria-hidden
           className="size-3 shrink-0 text-fg-3"
         />
-        <StateIcon draft={pull.is_draft} />
+        <StateIcon pull={pull} />
         <span className="shrink-0 font-medium tabular-nums">#{pull.number}</span>
         <span className="ml-1.5 flex shrink-0 gap-1.5 text-sm tabular-nums">
           <span className="text-success">+{pull.additions}</span>
@@ -583,7 +770,10 @@ export function PullRequestDetail({
           >
             <Field title="Status">
               <p className="flex h-7 items-center gap-2">
-                <StateIcon draft={pull.is_draft} />
+                <StateIcon
+                  pull={pull}
+                  decorative
+                />
                 {detail?.state === "merged"
                   ? "Merged"
                   : detail?.state === "closed"

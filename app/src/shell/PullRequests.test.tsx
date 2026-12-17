@@ -2,6 +2,7 @@
 import { expect, test } from "vitest";
 import App from "@/App";
 import { queryClient } from "@/ipc/queries";
+import { usePreferences } from "@/stores/preferences";
 import { button, calls, click, fill, get, installMockBackend, render } from "@/test-support";
 
 const rows = () => document.querySelectorAll('[data-slot="pull-request-row"]');
@@ -74,4 +75,30 @@ test("a pull request shows its conversation, takes a comment and a review, and s
   click(button("Add review comment"));
 
   await expect.poll(() => calls.pull_request_action).toBe(3);
+});
+
+test("a collapsed group stays collapsed when the tab changes and when the app restarts", async () => {
+  installMockBackend("board");
+  render(<App />, queryClient);
+  await expect.poll(() => document.querySelector('[data-slot="sidebar-link"]')).not.toBeNull();
+  click(get('[data-slot="sidebar-link"]'));
+  await expect.poll(() => rows().length).toBe(3);
+  click(get('[data-tab="created"]'));
+  const draft = () => get('[data-group="draft"] [data-slot="pull-request-group-toggle"]');
+
+  click(draft());
+  click(get('[data-tab="review"]'));
+  click(get('[data-tab="created"]'));
+
+  expect(draft().getAttribute("aria-expanded")).toBe("false");
+  expect(rows().length).toBe(0);
+
+  const saved = localStorage.getItem("planche-ui-preferences") ?? "";
+  usePreferences.setState({ pullRequestGroups: {} });
+  await expect.poll(() => draft().getAttribute("aria-expanded")).toBe("true");
+  localStorage.setItem("planche-ui-preferences", saved);
+  await usePreferences.persist.rehydrate();
+
+  await expect.poll(() => draft().getAttribute("aria-expanded")).toBe("false");
+  expect(rows().length).toBe(0);
 });

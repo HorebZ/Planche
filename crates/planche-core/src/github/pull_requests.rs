@@ -2,35 +2,132 @@ use super::*;
 use crate::domain::{
     Author, BranchState, CheckState, DiffSide, MergeMethod, PullRequestAction, PullRequestChecks,
     PullRequestDetail, PullRequestEntry, PullRequestEvent, PullRequestEventKind, PullRequestFile,
-    PullRequestPatch, PullRequestReview, PullRequestReviewer, PullRequests, ReviewComment,
-    ReviewDecision, ReviewEvent, ReviewThread, ReviewerKind, ReviewerState,
+    PullRequestGroup, PullRequestPatch, PullRequestReview, PullRequestReviewer, PullRequests,
+    ReviewComment, ReviewDecision, ReviewEvent, ReviewThread, ReviewerKind, ReviewerState,
 };
+use serde_json::Value;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const DOCUMENT: &str = include_str!("../../graphql/pull_requests.graphql");
 
+/// Done, Merged and Closed only keep the pull requests of the last 30 days.
+const RECENT_DAYS: u64 = 30;
+
 pub async fn pull_requests(client: &GithubClient, account: &UserId) -> Result<PullRequests> {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| Error::Decode(error.to_string()))?
+        .as_secs();
+    let since = date_days_ago(now, RECENT_DAYS);
     let data = client
-        .query::<wire::PullRequestsData>(DOCUMENT, "PullRequests", json!({}))
+        .query_allow::<wire::PullRequestsData>(
+            "PullRequests",
+            DOCUMENT,
+            searches(&since),
+            // The GitHub App cannot read checks. Rows then show none.
+            |error| {
+                error.path.as_ref().is_some_and(|path| {
+                    path.get(3).and_then(|step| step.as_str()) == Some("commits")
+                })
+            },
+        )
         .await?
         .data;
 
-    convert(account, data)
+    convert(account, data, &since)
 }
 
-fn convert(account: &UserId, data: wire::PullRequestsData) -> Result<PullRequests> {
+/// The searches whose results depend on the date.
+fn searches(since: &str) -> Value {
+    json!({
+        "reviewed": format!("is:pr is:closed archived:false reviewed-by:@me -author:@me closed:>={since} sort:updated-desc"),
+        "merged": format!("is:pr is:merged archived:false author:@me merged:>={since} sort:updated-desc"),
+        "closed": format!("is:pr is:closed is:unmerged archived:false author:@me closed:>={since} sort:updated-desc"),
+    })
+}
+
+/// The `YYYY-MM-DD` date `days` days before `now`, in UTC.
+fn date_days_ago(now: u64, days: u64) -> String {
+    let day = (now / 86_400).saturating_sub(days) as i64;
+
+    // Howard Hinnant's days-to-civil conversion.
+    let shifted = day + 719_468;
+    let era = shifted.div_euclid(146_097);
+    let day_of_era = shifted.rem_euclid(146_097);
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_index = (5 * day_of_year + 2) / 153;
+    let day_of_month = day_of_year - (153 * month_index + 2) / 5 + 1;
+    let month = if month_index < 10 {
+        month_index + 3
+    } else {
+        month_index - 9
+    };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+
+    format!("{year:04}-{month:02}-{day_of_month:02}")
+}
+
+fn convert(account: &UserId, data: wire::PullRequestsData, since: &str) -> Result<PullRequests> {
     if data.viewer.id != account.as_str() {
         return Err(Error::Unauthorized);
     }
 
+    let viewer = data.viewer.login;
+    let reviewing = group(data.reviewing)?;
+    let reviewed = group(data.reviewed)?;
+    let fetched = reviewing.entries.len() as u32;
+    let (approved, still_reviewing): (Vec<_>, Vec<_>) = reviewing
+        .entries
+        .into_iter()
+        .partition(|pull| approved_by(pull, &viewer));
+    // An approval older than the window has left Done, and no longer counts.
+    let approved: Vec<_> = approved
+        .into_iter()
+        .filter(|pull| pull.updated_at.as_str() >= since)
+        .collect();
+    let mut done = approved.clone();
+
+    done.extend(reviewed.entries);
+    done.sort_by(|left, right| right.updated_at.cmp(&left.updated_at));
+
     Ok(PullRequests {
-        review: entries(data.review)?,
-        team_review: entries(data.team_review)?,
-        created: entries(data.created)?,
+        review: group(data.review)?,
+        team_review: group(data.team_review)?,
+        // Pull requests past the first page are counted as still under review.
+        reviewing: PullRequestGroup {
+            total: still_reviewing.len() as u32 + reviewing.total.saturating_sub(fetched),
+            entries: still_reviewing,
+        },
+        done: PullRequestGroup {
+            total: approved.len() as u32 + reviewed.total,
+            entries: done,
+        },
+        open: group(data.open)?,
+        draft: group(data.draft)?,
+        merged: group(data.merged)?,
+        closed: group(data.closed)?,
     })
 }
 
-fn entries(nodes: wire::Nodes<wire::PullRequestEntry>) -> Result<Vec<PullRequestEntry>> {
-    nodes.nodes.into_iter().flatten().map(entry).collect()
+/// The viewer's latest decided review on the pull request is an approval.
+fn approved_by(pull: &PullRequestEntry, viewer: &str) -> bool {
+    pull.reviews
+        .iter()
+        .any(|review| review.author.login == viewer && review.decision == ReviewDecision::Approved)
+}
+
+fn group(search: wire::PullRequestSearch) -> Result<PullRequestGroup> {
+    Ok(PullRequestGroup {
+        total: search.issue_count,
+        entries: search
+            .nodes
+            .into_iter()
+            .flatten()
+            .map(entry)
+            .collect::<Result<_>>()?,
+    })
 }
 
 fn entry(node: wire::PullRequestEntry) -> Result<PullRequestEntry> {
@@ -53,6 +150,7 @@ fn entry(node: wire::PullRequestEntry) -> Result<PullRequestEntry> {
         url: node.url,
         body: node.body,
         author: node.author.map(author),
+        state: pr_state(node.state),
         is_draft: node.is_draft,
         updated_at: node.updated_at,
         additions: node.additions,
@@ -84,6 +182,13 @@ fn entry(node: wire::PullRequestEntry) -> Result<PullRequestEntry> {
                 })
             })
             .collect(),
+        checks: node
+            .commits
+            .into_iter()
+            .flat_map(|commits| commits.nodes)
+            .flatten()
+            .find_map(|commit| commit.commit?.status_check_rollup)
+            .map(|rollup| check_state(&rollup.state)),
     })
 }
 
@@ -518,13 +623,17 @@ fn reviewer(node: wire::Reviewer, state: ReviewerState) -> Option<PullRequestRev
     })
 }
 
+fn check_state(state: &str) -> CheckState {
+    match state {
+        "SUCCESS" => CheckState::Success,
+        "FAILURE" | "ERROR" => CheckState::Failure,
+        _ => CheckState::Pending,
+    }
+}
+
 fn checks(rollup: wire::CheckRollup) -> PullRequestChecks {
     let mut checks = PullRequestChecks {
-        state: match rollup.state.as_str() {
-            "SUCCESS" => CheckState::Success,
-            "FAILURE" | "ERROR" => CheckState::Failure,
-            _ => CheckState::Pending,
-        },
+        state: check_state(&rollup.state),
         passed: 0,
         failed: 0,
         pending: 0,

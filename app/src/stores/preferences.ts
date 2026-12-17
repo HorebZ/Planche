@@ -16,6 +16,9 @@ type Preferences = {
   hiddenProjects: Record<string, string[]>;
   projectColors: Record<string, Record<string, ProjectTone>>;
   views: Record<string, ViewPreferences>;
+  /** Groups of the pull request list the user opened or closed, by group id. */
+  pullRequestGroups: Record<string, boolean>;
+  setPullRequestGroupExpanded: (group: string, expanded: boolean) => void;
   setLayout: (context: string, layout: ProjectLayout) => void;
   setGroupExpanded: (context: string, group: string, expanded: boolean) => void;
   setPropertyVisible: (context: string, property: DisplayProperty, visible: boolean) => void;
@@ -33,6 +36,9 @@ export const usePreferences = create<Preferences>()(
       hiddenProjects: {},
       projectColors: {},
       views: {},
+      pullRequestGroups: {},
+      setPullRequestGroupExpanded: (group, expanded) =>
+        set((state) => ({ pullRequestGroups: { ...state.pullRequestGroups, [group]: expanded } })),
       setPropertyVisible: (context, property, visible) =>
         set((state) => {
           const current = state.views[context] ?? { layout: "board", collapsedGroups: [] };

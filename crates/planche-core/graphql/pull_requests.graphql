@@ -1,5 +1,5 @@
 fragment PullRequestEntry on PullRequest {
-  id number title url body isDraft updatedAt
+  id number title url body state isDraft updatedAt
   additions deletions changedFiles baseRefName headRefName
   reviewDecision
   repository { nameWithOwner }
@@ -8,19 +8,34 @@ fragment PullRequestEntry on PullRequest {
   latestOpinionatedReviews(first: 20) {
     nodes { state author { login avatarUrl } }
   }
+  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
 }
 
-query PullRequests {
-  viewer { id }
-  review: search(query: "is:pr is:open archived:false user-review-requested:@me sort:updated-desc", type: ISSUE, first: 30) {
-    nodes { ...PullRequestEntry }
+fragment PullRequestPage on SearchResultItemConnection {
+  issueCount
+  nodes { ...PullRequestEntry }
+}
+
+query PullRequests($reviewed: String!, $merged: String!, $closed: String!) {
+  viewer { id login }
+  review: search(query: "is:pr is:open archived:false user-review-requested:@me sort:updated-desc", type: ISSUE, first: 50) {
+    ...PullRequestPage
   }
-  teamReview: search(query: "is:pr is:open archived:false review-requested:@me -user-review-requested:@me sort:updated-desc", type: ISSUE, first: 30) {
-    nodes { ...PullRequestEntry }
+  teamReview: search(query: "is:pr is:open archived:false review-requested:@me -user-review-requested:@me sort:updated-desc", type: ISSUE, first: 50) {
+    ...PullRequestPage
   }
-  created: search(query: "is:pr is:open archived:false author:@me sort:updated-desc", type: ISSUE, first: 30) {
-    nodes { ...PullRequestEntry }
+  reviewing: search(query: "is:pr is:open archived:false reviewed-by:@me -review-requested:@me -author:@me sort:updated-desc", type: ISSUE, first: 100) {
+    ...PullRequestPage
   }
+  reviewed: search(query: $reviewed, type: ISSUE, first: 50) { ...PullRequestPage }
+  open: search(query: "is:pr is:open archived:false author:@me draft:false sort:updated-desc", type: ISSUE, first: 50) {
+    ...PullRequestPage
+  }
+  draft: search(query: "is:pr is:open archived:false author:@me draft:true sort:updated-desc", type: ISSUE, first: 50) {
+    ...PullRequestPage
+  }
+  merged: search(query: $merged, type: ISSUE, first: 50) { ...PullRequestPage }
+  closed: search(query: $closed, type: ISSUE, first: 50) { ...PullRequestPage }
   rateLimit { cost remaining resetAt }
 }
 
