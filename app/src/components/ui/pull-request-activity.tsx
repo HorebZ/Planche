@@ -14,7 +14,7 @@ import {
   Search,
   Upload,
 } from "lucide-react";
-import { Fragment, useMemo, useRef, useState } from "react";
+import { Fragment, useId, useMemo, useRef, useState } from "react";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -498,6 +498,7 @@ function DiffFile({
   const [open, setOpen] = useState(opensAt(patch, viewed));
   const [shownViewed, setShownViewed] = useState(viewed);
   const [revealed, setRevealed] = useState(false);
+  const reviewedId = useId();
   const [draft, setDraft] = useState<{ key: number; body: string } | null>(null);
   const folded = patch.generated && !revealed;
   const rows = useMemo(
@@ -542,13 +543,14 @@ function DiffFile({
             </span>
           </button>
         </h3>
-        <label className="flex shrink-0 items-center gap-1.5 text-fg-2 text-sm">
+        <span className="flex shrink-0 items-center gap-1.5 text-fg-2 text-sm">
           <Checkbox
+            id={reviewedId}
             checked={viewed}
             onCheckedChange={(checked) => onViewedChange(checked === true)}
           />
-          Reviewed
-        </label>
+          <label htmlFor={reviewedId}>Reviewed</label>
+        </span>
       </div>
       {!open ? null : folded ? (
         <div className="flex items-center gap-3 border-line border-t px-3 py-2 text-fg-3 text-sm">
