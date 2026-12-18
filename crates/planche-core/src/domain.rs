@@ -617,6 +617,10 @@ pub struct PullRequestFile {
     pub additions: u32,
     pub deletions: u32,
     pub test: bool,
+    /// A lockfile or a generated file, which the diff folds by default.
+    pub generated: bool,
+    /// The viewer marked the file as viewed on GitHub, and it has not changed since.
+    pub viewed: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -727,6 +731,11 @@ pub enum PullRequestAction {
         method: MergeMethod,
         head: String,
     },
+    /// Marks a file as viewed, the "Viewed" box of GitHub, or clears it.
+    View {
+        path: String,
+        viewed: bool,
+    },
     Close,
     Reopen,
 }
@@ -739,6 +748,8 @@ pub struct PullRequestPatch {
     pub additions: u32,
     pub deletions: u32,
     pub patch: Option<String>,
+    /// A lockfile or a generated file, which the diff folds by default.
+    pub generated: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]

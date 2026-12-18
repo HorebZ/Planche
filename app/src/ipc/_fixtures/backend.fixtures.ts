@@ -70,6 +70,7 @@ export const calls: Record<string, number> = {};
 
 export function installMockBackend(scenario: Scenario) {
   const postedPullRequestEvents: PullRequestEvent[] = [];
+  const viewedPullRequestFiles = new Set<string>();
   for (const command of Object.keys(calls)) {
     delete calls[command];
   }
@@ -735,11 +736,26 @@ export function installMockBackend(scenario: Scenario) {
     pull_request_detail: (args) => {
       const detail = pullRequestDetail({ id: String(args.content) });
 
-      return { ...detail, timeline: [...detail.timeline, ...postedPullRequestEvents] };
+      return {
+        ...detail,
+        timeline: [...detail.timeline, ...postedPullRequestEvents],
+        files: detail.files.map((file) => ({
+          ...file,
+          viewed: viewedPullRequestFiles.has(file.path),
+        })),
+      };
     },
     pull_request_patches: () => pullRequestPatches(),
     pull_request_action: (args) => {
       const action = args.action as PullRequestAction;
+
+      if (action.type === "view") {
+        if (action.viewed) {
+          viewedPullRequestFiles.add(action.path);
+        } else {
+          viewedPullRequestFiles.delete(action.path);
+        }
+      }
 
       if (action.type === "comment" || action.type === "review") {
         postedPullRequestEvents.push({

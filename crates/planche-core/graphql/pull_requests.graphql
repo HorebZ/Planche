@@ -93,7 +93,7 @@ query PullRequestDetail($id: ID!) {
       }
       files(first: 100) {
         totalCount
-        nodes { path additions deletions }
+        nodes { path additions deletions viewerViewedState }
       }
       commits(last: 1) {
         nodes {
@@ -151,4 +151,12 @@ mutation ClosePullRequest($id: ID!) {
 
 mutation ReopenPullRequest($id: ID!) {
   reopenPullRequest(input: { pullRequestId: $id }) { clientMutationId }
+}
+
+mutation MarkFileAsViewed($id: ID!, $path: String!) {
+  markFileAsViewed(input: { pullRequestId: $id, path: $path }) { clientMutationId }
+}
+
+mutation UnmarkFileAsViewed($id: ID!, $path: String!) {
+  unmarkFileAsViewed(input: { pullRequestId: $id, path: $path }) { clientMutationId }
 }

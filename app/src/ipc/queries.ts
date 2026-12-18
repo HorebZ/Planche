@@ -279,7 +279,7 @@ export function usePullRequestAction(account: string, content: string) {
       void queryClient.invalidateQueries({ queryKey: ["pull-request-detail", account, content] });
 
       // A decision or a state change moves the pull request between the groups of the list.
-      if (action.type !== "comment" && action.type !== "reply" && action.type !== "thread") {
+      if (!["comment", "reply", "thread", "view"].includes(action.type)) {
         void queryClient.invalidateQueries({ queryKey: ["pull-requests", account] });
       }
     },

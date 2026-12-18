@@ -11,11 +11,14 @@ import {
   MessageCircle,
   MessageSquareWarning,
   Plus,
+  Search,
   Upload,
 } from "lucide-react";
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useId, useMemo, useRef, useState } from "react";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import { Markdown } from "@/components/ui/markdown";
 import { MarkdownEditor } from "@/components/ui/markdown-editor";
 import type {
@@ -24,6 +27,7 @@ import type {
   PullRequestAction,
   PullRequestDetail,
   PullRequestEventKind,
+  PullRequestFile,
   PullRequestPatch,
   ReviewThread,
 } from "@/ipc/bindings.types";
@@ -468,52 +472,97 @@ export function PullRequestComposer({
   );
 }
 
+/** Small files open at once. A large one waits for a click, and a generated one shows a notice. */
+function opensAt(patch: PullRequestPatch, viewed: boolean) {
+  // ponytail: every row of an open file is in the DOM, so a large file starts closed.
+  // Virtualize the rows when large diffs feel slow.
+  return !viewed && (patch.generated || patch.additions + patch.deletions <= 400);
+}
+
 function DiffFile({
   patch,
+  viewed,
+  onViewedChange,
+  sectionRef,
   threads,
   actions,
 }: {
   patch: PullRequestPatch;
+  /** The "Reviewed" box, which is the "Viewed" box of GitHub. */
+  viewed: boolean;
+  onViewedChange: (viewed: boolean) => void;
+  sectionRef: (section: HTMLElement | null) => void;
   threads: ReviewThread[];
   actions: PullRequestActions;
 }) {
-  // ponytail: every row of an open file is in the DOM, so a large file starts closed.
-  // Virtualize the rows when large diffs feel slow.
-  const [open, setOpen] = useState(patch.additions + patch.deletions <= 400);
+  const [open, setOpen] = useState(opensAt(patch, viewed));
+  const [shownViewed, setShownViewed] = useState(viewed);
+  const [revealed, setRevealed] = useState(false);
+  const reviewedId = useId();
   const [draft, setDraft] = useState<{ key: number; body: string } | null>(null);
+  const folded = patch.generated && !revealed;
   const rows = useMemo(
-    () => (open && patch.patch ? patchRows(patch.patch) : []),
-    [open, patch.patch],
+    () => (open && !folded && patch.patch ? patchRows(patch.patch) : []),
+    [open, folded, patch.patch],
   );
+
+  // A file checked here or on GitHub folds, and one unchecked opens again.
+  if (shownViewed !== viewed) {
+    setShownViewed(viewed);
+    setOpen(opensAt(patch, viewed));
+  }
 
   return (
     <section
+      ref={sectionRef}
       data-slot="diff-file"
+      data-viewed={viewed || undefined}
+      data-generated={patch.generated || undefined}
       aria-label={patch.path}
-      className="overflow-hidden rounded-lg border border-line"
+      className="shrink-0 scroll-mt-4 overflow-hidden rounded-lg border border-line"
     >
-      <h3>
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className="flex h-9 w-full items-center gap-2 bg-bg-sunken px-3 text-left outline-none focus-visible:shadow-ring"
-        >
-          <ChevronRight
-            aria-hidden
-            className={cn("size-3 shrink-0 text-fg-3 transition-transform", open && "rotate-90")}
+      <div className="flex h-9 items-center gap-3 bg-bg-sunken pr-3">
+        <h3 className="flex h-full min-w-0 flex-1">
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+            className="flex h-full min-w-0 flex-1 items-center gap-2 pl-3 text-left outline-none focus-visible:shadow-ring"
+          >
+            <ChevronRight
+              aria-hidden
+              className={cn("size-3 shrink-0 text-fg-3 transition-transform", open && "rotate-90")}
+            />
+            <code className="min-w-0 flex-1 truncate font-mono text-sm">
+              {patch.previous_path ? `${patch.previous_path} → ` : ""}
+              {patch.path}
+            </code>
+            <span className="flex shrink-0 gap-1.5 text-sm tabular-nums">
+              <span className="text-success">+{patch.additions}</span>
+              <span className="text-danger">−{patch.deletions}</span>
+            </span>
+          </button>
+        </h3>
+        <span className="flex shrink-0 items-center gap-1.5 text-fg-2 text-sm">
+          <Checkbox
+            id={reviewedId}
+            checked={viewed}
+            onCheckedChange={(checked) => onViewedChange(checked === true)}
           />
-          <code className="min-w-0 flex-1 truncate font-mono text-sm">
-            {patch.previous_path ? `${patch.previous_path} → ` : ""}
-            {patch.path}
-          </code>
-          <span className="flex shrink-0 gap-1.5 text-sm tabular-nums">
-            <span className="text-success">+{patch.additions}</span>
-            <span className="text-danger">−{patch.deletions}</span>
-          </span>
-        </button>
-      </h3>
-      {!open ? null : patch.patch ? (
+          <label htmlFor={reviewedId}>Reviewed</label>
+        </span>
+      </div>
+      {!open ? null : folded ? (
+        <div className="flex items-center gap-3 border-line border-t px-3 py-2 text-fg-3 text-sm">
+          <p className="flex-1">Generated files are not shown by default</p>
+          <Button
+            size="sm"
+            onClick={() => setRevealed(true)}
+          >
+            Show diff
+          </Button>
+        </div>
+      ) : patch.patch ? (
         <div className="border-line border-t font-mono text-sm leading-5">
           {rows.map((row) => {
             const side = row.kind === "del" ? "left" : "right";
@@ -620,30 +669,149 @@ function DiffFile({
   );
 }
 
-/** Every changed file with its diff. A click on a line starts a review comment. */
+/** A Reviewed box the viewer clicked, which GitHub has not sent back yet. */
+type Mark = { value: boolean; request: number; confirmed: boolean };
+
+/** The changed files, listed on the left and stacked on the right. A click on a line starts a review comment. */
 export function PullRequestDiff({
   patches,
+  files,
   threads,
   actions,
 }: {
   patches: PullRequestPatch[];
+  /** The files of the detail, which say which ones the viewer marked as viewed. */
+  files: PullRequestFile[];
   threads: ReviewThread[];
   actions: PullRequestActions;
 }) {
+  const [query, setQuery] = useState("");
+  // Boxes the viewer just clicked, each one held until its own call to GitHub settles.
+  const [marks, setMarks] = useState<{ files: PullRequestFile[]; paths: Record<string, Mark> }>({
+    files,
+    paths: {},
+  });
+  const requests = useRef(0);
+  const sections = useRef(new Map<string, HTMLElement>());
+
+  // Files sent again by GitHub settle the confirmed boxes, and keep the ones still on their way.
+  if (marks.files !== files) {
+    setMarks({
+      files,
+      paths: Object.fromEntries(Object.entries(marks.paths).filter(([, mark]) => !mark.confirmed)),
+    });
+  }
+
+  const viewed = (path: string) =>
+    marks.paths[path]?.value ?? files.some((file) => file.path === path && file.viewed);
+  const needle = query.trim().toLowerCase();
+  const listed = patches.filter((patch) => patch.path.toLowerCase().includes(needle));
+  const review = (path: string, next: boolean) => {
+    const request = ++requests.current;
+    const settle = (confirmed: boolean) =>
+      setMarks((current) => {
+        if (current.paths[path]?.request !== request) {
+          return current;
+        }
+
+        const paths = { ...current.paths };
+
+        if (confirmed) {
+          paths[path] = { ...paths[path], confirmed };
+        } else {
+          delete paths[path];
+        }
+
+        return { ...current, paths };
+      });
+
+    setMarks((current) => ({
+      ...current,
+      paths: { ...current.paths, [path]: { value: next, request, confirmed: false } },
+    }));
+    void actions.act({ type: "view", path, viewed: next }).then(
+      () => settle(true),
+      () => settle(false),
+    );
+  };
+
   return (
     <div
       data-slot="pull-request-diff"
-      className="flex flex-col gap-3"
+      className="flex min-h-0 flex-1"
     >
-      {patches.length === 0 ? <p className="text-fg-3">No file changed.</p> : null}
-      {patches.map((patch) => (
-        <DiffFile
-          key={patch.path}
-          patch={patch}
-          threads={threads.filter((thread) => thread.path === patch.path)}
-          actions={actions}
+      <nav
+        aria-label="Changed files"
+        className="flex w-60 shrink-0 flex-col gap-2 overflow-y-auto overscroll-contain border-line border-r p-3"
+      >
+        <Input
+          icon={<Search aria-hidden />}
+          aria-label="Filter files"
+          placeholder="Filter files…"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          className="w-full shrink-0"
         />
-      ))}
+        <ul className="flex flex-col">
+          {listed.map((patch) => {
+            const slash = patch.path.lastIndexOf("/");
+            const reviewed = viewed(patch.path);
+
+            return (
+              <li key={patch.path}>
+                <button
+                  type="button"
+                  data-slot="diff-file-link"
+                  data-viewed={reviewed || undefined}
+                  title={patch.path}
+                  onClick={() =>
+                    sections.current.get(patch.path)?.scrollIntoView({ block: "start" })
+                  }
+                  className="flex h-7 w-full items-center gap-1.5 rounded-sm px-1.5 text-left text-sm outline-none hover:bg-hover focus-visible:shadow-ring"
+                >
+                  {reviewed ? (
+                    <Check
+                      role="img"
+                      aria-label="Reviewed"
+                      className="size-3 shrink-0 text-success"
+                    />
+                  ) : null}
+                  <span className={cn("shrink-0", reviewed && "text-fg-3")}>
+                    {patch.path.slice(slash + 1)}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-fg-3">
+                    {patch.path.slice(0, Math.max(slash, 0))}
+                  </span>
+                  <span className="flex shrink-0 gap-1 tabular-nums">
+                    <span className="text-success">+{patch.additions}</span>
+                    <span className="text-danger">−{patch.deletions}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-4">
+        {patches.length === 0 ? <p className="text-fg-3">No file changed.</p> : null}
+        {patches.map((patch) => (
+          <DiffFile
+            key={patch.path}
+            patch={patch}
+            viewed={viewed(patch.path)}
+            onViewedChange={(next) => review(patch.path, next)}
+            sectionRef={(section) => {
+              if (section) {
+                sections.current.set(patch.path, section);
+              } else {
+                sections.current.delete(patch.path);
+              }
+            }}
+            threads={threads.filter((thread) => thread.path === patch.path)}
+            actions={actions}
+          />
+        ))}
+      </div>
     </div>
   );
 }

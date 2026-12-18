@@ -64,7 +64,7 @@ test("a pull request shows its conversation, takes a comment and a review, and s
 
   click(get('[data-view="diff"]'));
 
-  await expect.poll(() => document.querySelectorAll('[data-slot="diff-file"]').length).toBe(2);
+  await expect.poll(() => document.querySelectorAll('[data-slot="diff-file"]').length).toBe(3);
   expect(document.querySelectorAll('[data-kind="add"]').length).toBe(2);
   expect(get('[data-slot="pull-request-diff"] [data-slot="review-thread"]').textContent).toContain(
     "Name it pulls",

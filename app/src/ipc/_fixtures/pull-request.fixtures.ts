@@ -150,14 +150,37 @@ export const pullRequestDetail = fixtureFactory<PullRequestDetail>({
   checks: { state: "success", passed: 12, failed: 0, pending: 0, skipped: 30 },
   branch: "behind",
   files: [
-    { path: "app/src/shell/PullRequests.tsx", additions: 18, deletions: 2, test: false },
-    { path: "app/src/components/ui/pull-requests.tsx", additions: 7, deletions: 1, test: false },
-    { path: "app/src/shell/PullRequests.test.tsx", additions: 3, deletions: 0, test: true },
+    {
+      path: "app/src/shell/PullRequests.tsx",
+      additions: 18,
+      deletions: 2,
+      test: false,
+      generated: false,
+      viewed: false,
+    },
+    {
+      path: "app/src/components/ui/pull-requests.tsx",
+      additions: 7,
+      deletions: 1,
+      test: false,
+      generated: false,
+      viewed: false,
+    },
+    {
+      path: "app/src/shell/PullRequests.test.tsx",
+      additions: 3,
+      deletions: 0,
+      test: true,
+      generated: false,
+      viewed: false,
+    },
     {
       path: "crates/planche-core/src/github/pull_requests.test.rs",
       additions: 1,
       deletions: 0,
       test: true,
+      generated: false,
+      viewed: false,
     },
   ],
   file_count: 4,
@@ -171,6 +194,7 @@ export const pullRequestPatches = (): PullRequestPatch[] => [
     deletions: 1,
     patch:
       '@@ -1,3 +1,4 @@\n import { useState } from "react";\n-const rows = [];\n+const rows = pulls.data;\n+const listed = pulls.data;\n export {};',
+    generated: false,
   },
   {
     path: "app/src/assets/logo.png",
@@ -178,5 +202,14 @@ export const pullRequestPatches = (): PullRequestPatch[] => [
     additions: 0,
     deletions: 0,
     patch: null,
+    generated: false,
+  },
+  {
+    path: "bun.lock",
+    previous_path: null,
+    additions: 1,
+    deletions: 1,
+    patch: '@@ -1,2 +1,2 @@\n {\n-  "lockfileVersion": 0,\n+  "lockfileVersion": 1,',
+    generated: true,
   },
 ];
