@@ -169,6 +169,31 @@ export function PullRequestsPreview() {
             </div>
           </State>
           <State
+            label="Detail · diff with a reviewed file and a folded lockfile"
+            className="w-full"
+          >
+            <div className="flex h-[420px] w-full rounded-xl bg-bg shadow-panel">
+              <PullRequestDetail
+                pull={pullRequestEntry()}
+                detail={pullRequestDetail({
+                  files: [
+                    {
+                      path: "app/src/assets/logo.png",
+                      additions: 0,
+                      deletions: 0,
+                      test: false,
+                      generated: false,
+                      viewed: true,
+                    },
+                  ],
+                })}
+                view="diff"
+                patches={pullRequestPatches()}
+                onOpenLink={() => {}}
+              />
+            </div>
+          </State>
+          <State
             label="Detail · own pull request with a pending review, then merged"
             className="w-full"
           >

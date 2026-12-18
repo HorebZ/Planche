@@ -173,6 +173,8 @@ impl GithubClient {
                 | "MergePullRequest"
                 | "ClosePullRequest"
                 | "ReopenPullRequest"
+                | "MarkFileAsViewed"
+                | "UnmarkFileAsViewed"
         );
         if requires_issue_write && !self.can_write_issues() {
             return Err(Error::OAuth("This connection can only read public issues. Connect the GitHub App or use a PAT to update issues.".into()));

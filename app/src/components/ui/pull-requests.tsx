@@ -691,30 +691,33 @@ export function PullRequestDetail({
         </Button>
       </header>
       {view === "diff" ? (
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
-          {patches ? (
-            <PullRequestDiff
-              patches={patches}
-              threads={detail?.threads ?? []}
-              actions={actions}
-            />
-          ) : patches === null ? (
-            <p
-              role="alert"
-              className="text-fg-3"
-            >
-              Could not load the diff.
-            </p>
-          ) : (
-            <div
-              aria-hidden
-              className="flex flex-col gap-3"
-            >
-              <Skeleton className="h-9" />
-              <Skeleton className="h-40" />
-            </div>
-          )}
-        </div>
+        patches ? (
+          <PullRequestDiff
+            patches={patches}
+            files={detail?.files ?? []}
+            threads={detail?.threads ?? []}
+            actions={actions}
+          />
+        ) : (
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+            {patches === null ? (
+              <p
+                role="alert"
+                className="text-fg-3"
+              >
+                Could not load the diff.
+              </p>
+            ) : (
+              <div
+                aria-hidden
+                className="flex flex-col gap-3"
+              >
+                <Skeleton className="h-9" />
+                <Skeleton className="h-40" />
+              </div>
+            )}
+          </div>
+        )
       ) : (
         <div className="flex min-h-0 flex-1 @min-[640px]:flex-row flex-col @min-[640px]:gap-6 gap-8 overflow-y-auto overscroll-contain px-6 @min-[640px]:py-10 py-6">
           <div className="min-w-0 @min-[640px]:flex-1">

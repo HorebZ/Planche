@@ -969,10 +969,12 @@ pub(super) struct PullRequestFiles {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(super) struct PullRequestFile {
     pub path: String,
     pub additions: u32,
     pub deletions: u32,
+    pub viewer_viewed_state: Option<String>,
 }
 
 #[derive(Deserialize)]

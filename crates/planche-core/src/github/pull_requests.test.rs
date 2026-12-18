@@ -450,3 +450,75 @@ fn pull_request_actions_name_their_mutation() {
     );
     assert!(operation(&content, &PullRequestAction::Comment { body: "  ".into() }).is_err());
 }
+
+#[test]
+fn a_file_viewed_on_github_arrives_reviewed_and_one_changed_since_arrives_unchecked() {
+    let node: wire::PullRequestDetailNode = serde_json::from_value(json!({
+        "id": "PR_1",
+        "files": { "totalCount": 3, "nodes": [
+            { "path": "src/sync.rs", "additions": 4, "deletions": 1, "viewerViewedState": "VIEWED" },
+            { "path": "src/board.rs", "additions": 2, "deletions": 0, "viewerViewedState": "DISMISSED" },
+            { "path": "src/card.rs", "additions": 1, "deletions": 1, "viewerViewedState": "UNVIEWED" },
+        ] },
+    }))
+    .unwrap();
+
+    let detail = detail(&ContentId("PR_1".into()), node);
+
+    let viewed: Vec<_> = detail
+        .files
+        .iter()
+        .map(|file| (file.path.as_str(), file.viewed))
+        .collect();
+    assert_eq!(
+        viewed,
+        [
+            ("src/sync.rs", true),
+            ("src/board.rs", false),
+            ("src/card.rs", false)
+        ]
+    );
+}
+
+#[test]
+fn checking_reviewed_marks_the_file_as_viewed_on_github_and_unchecking_clears_it() {
+    let content = ContentId("PR_1".into());
+    let view = |viewed| PullRequestAction::View {
+        path: "src/sync.rs".into(),
+        viewed,
+    };
+
+    let (name, variables) = operation(&content, &view(true)).unwrap();
+    assert_eq!(name, "MarkFileAsViewed");
+    assert_eq!(variables, json!({ "id": "PR_1", "path": "src/sync.rs" }));
+
+    assert_eq!(
+        operation(&content, &view(false)).unwrap().0,
+        "UnmarkFileAsViewed"
+    );
+}
+
+#[test]
+fn a_lockfile_or_a_generated_types_file_is_generated() {
+    for path in [
+        "bun.lock",
+        "app/package-lock.json",
+        "Cargo.lock",
+        "web/yarn.lock",
+        "pnpm-lock.yaml",
+        "src/__generated__/schema.ts",
+        "api/types.generated.ts",
+        "proto/Generated/Model.swift",
+    ] {
+        assert!(is_generated(path), "{path}");
+    }
+
+    for path in [
+        "src/lock.rs",
+        "docs/locking.md",
+        "src/sync.rs",
+        "Cargo.toml",
+    ] {
+        assert!(!is_generated(path), "{path}");
+    }
+}

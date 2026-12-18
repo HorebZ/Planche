@@ -364,6 +364,9 @@ fn detail(content: &ContentId, node: wire::PullRequestDetailNode) -> PullRequest
             .flatten()
             .map(|file| PullRequestFile {
                 test: is_test(&file.path),
+                generated: is_generated(&file.path),
+                // DISMISSED means the file changed since the viewer marked it.
+                viewed: file.viewer_viewed_state.as_deref() == Some("VIEWED"),
                 path: file.path,
                 additions: file.additions,
                 deletions: file.deletions,
@@ -557,6 +560,14 @@ fn operation(
                 "head": head,
             }),
         ),
+        PullRequestAction::View { path, viewed } => (
+            if *viewed {
+                "MarkFileAsViewed"
+            } else {
+                "UnmarkFileAsViewed"
+            },
+            json!({ "id": content, "path": path }),
+        ),
         PullRequestAction::Close => ("ClosePullRequest", json!({ "id": content })),
         PullRequestAction::Reopen => ("ReopenPullRequest", json!({ "id": content })),
     })
@@ -595,6 +606,7 @@ pub async fn pull_request_patches(
     Ok(files
         .into_iter()
         .map(|file| PullRequestPatch {
+            generated: is_generated(&file.filename),
             path: file.filename,
             previous_path: file.previous_filename,
             additions: file.additions,
@@ -673,6 +685,36 @@ fn is_test(path: &str) -> bool {
         .iter()
         .any(|marker| name.contains(marker))
         || name.starts_with("test_")
+}
+
+/// A lockfile, or a path that contains "generated".
+fn is_generated(path: &str) -> bool {
+    let path = path.to_ascii_lowercase();
+    let name = path.rsplit('/').next().unwrap_or(&path);
+
+    path.contains("generated")
+        || matches!(
+            name,
+            "bun.lock"
+                | "bun.lockb"
+                | "cargo.lock"
+                | "package-lock.json"
+                | "npm-shrinkwrap.json"
+                | "yarn.lock"
+                | "pnpm-lock.yaml"
+                | "deno.lock"
+                | "composer.lock"
+                | "gemfile.lock"
+                | "poetry.lock"
+                | "pipfile.lock"
+                | "uv.lock"
+                | "go.sum"
+                | "flake.lock"
+                | "mix.lock"
+                | "pubspec.lock"
+                | "podfile.lock"
+                | "package.resolved"
+        )
 }
 
 #[cfg(test)]

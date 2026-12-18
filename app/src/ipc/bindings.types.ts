@@ -624,7 +624,9 @@ export type PullRequestAction = { type: "comment"; body: string } |
 /**  `pending` says the viewer already has an unpublished review to submit. */
 { type: "review"; event: ReviewEvent; body: string; pending: boolean } | 
 /**  A comment on one diff line. It waits in the pending review of the viewer. */
-{ type: "thread"; path: string; line: number; side: DiffSide; body: string } | { type: "reply"; thread: string; body: string } | { type: "resolve"; thread: string; resolved: boolean } | { type: "merge"; method: MergeMethod; head: string } | { type: "close" } | { type: "reopen" };
+{ type: "thread"; path: string; line: number; side: DiffSide; body: string } | { type: "reply"; thread: string; body: string } | { type: "resolve"; thread: string; resolved: boolean } | { type: "merge"; method: MergeMethod; head: string } | 
+/**  Marks a file as viewed, the "Viewed" box of GitHub, or clears it. */
+{ type: "view"; path: string; viewed: boolean } | { type: "close" } | { type: "reopen" };
 
 export type PullRequestChecks = {
 	state: CheckState,
@@ -701,6 +703,10 @@ export type PullRequestFile = {
 	additions: number,
 	deletions: number,
 	test: boolean,
+	/**  A lockfile or a generated file, which the diff folds by default. */
+	generated: boolean,
+	/**  The viewer marked the file as viewed on GitHub, and it has not changed since. */
+	viewed: boolean,
 };
 
 /**  The first page of a group, and how many pull requests GitHub counts in it. */
@@ -716,6 +722,8 @@ export type PullRequestPatch = {
 	additions: number,
 	deletions: number,
 	patch: string | null,
+	/**  A lockfile or a generated file, which the diff folds by default. */
+	generated: boolean,
 };
 
 export type PullRequestReview = {
