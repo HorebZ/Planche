@@ -376,7 +376,10 @@ export function PullRequestList({
                         className="flex h-8 w-full shrink-0 items-center gap-2 rounded-md pr-2 pl-2.5 text-left outline-none transition-colors hover:bg-hover focus-visible:shadow-ring aria-[current=true]:bg-active"
                       >
                         <StateIcon pull={pull} />
-                        <span className="min-w-0 flex-1 truncate font-medium">
+                        <span
+                          data-slot="pull-request-title"
+                          className="min-w-0 flex-1 overflow-hidden whitespace-nowrap font-medium [mask-image:var(--pl-title-fade-mask)]"
+                        >
                           <Title title={pull.title} />
                         </span>
                         <QuickMark pull={pull} />

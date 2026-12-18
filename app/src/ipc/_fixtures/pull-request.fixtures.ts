@@ -50,7 +50,8 @@ export const pullRequests = fixtureFactory<PullRequests>({
     pullRequestEntry({
       id: "PR_team_approved",
       number: 94,
-      title: "docs(sync): explain the pending mutation queue",
+      title:
+        "docs(sync): explain how the pending mutation queue replays offline changes once the connection comes back",
       url: "https://github.com/HorebZ/Planche/pull/94",
       author: { login: "ada-l", avatar_url: "" },
       review_decision: "approved",

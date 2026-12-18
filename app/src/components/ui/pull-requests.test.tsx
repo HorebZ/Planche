@@ -178,3 +178,61 @@ test("a pull request closed without merge has the closed icon, and a merged one 
     "text-status-review",
   );
 });
+
+test("a long title fades out before the lightning bolt, the checks and the age, without an ellipsis", () => {
+  vi.setSystemTime(new Date("2026-11-05T15:00:00Z"));
+
+  render(<List pulls={pullRequests()} />);
+
+  const title = get('[data-slot="pull-request-title"]', row("PR_team_approved"));
+  const marks = [
+    get('[data-slot="quick-to-review"]', row("PR_team_approved")),
+    get('[data-checks="success"]', row("PR_team_approved")),
+    get("time", row("PR_team_approved")),
+  ];
+
+  expect(title.textContent).toBe(
+    "docs(sync) explain how the pending mutation queue replays offline changes once the connection comes back",
+  );
+  expect(title.className).toContain("[mask-image:var(--pl-title-fade-mask)]");
+  expect(title.className).not.toMatch(/\btruncate\b|text-ellipsis/);
+  expect(row("PR_team_approved").textContent).not.toContain("…");
+  for (const mark of marks) {
+    expect(title.contains(mark)).toBe(false);
+    expect(mark.getAttribute("class")).toContain("shrink-0");
+  }
+  expect(get("time", row("PR_team_approved")).textContent).toBe("3h");
+});
+
+const createdGroups = () =>
+  [...document.querySelectorAll('[data-slot="pull-request-group"]')].map((section) =>
+    section.getAttribute("data-group"),
+  );
+
+test("an open pull request out of draft is in Open, first in Created", () => {
+  const pulls = pullRequests({
+    open: pullRequestGroup([pullRequestEntry({ id: "PR_open" })]),
+  });
+
+  render(
+    <List
+      pulls={pulls}
+      tab="created"
+    />,
+  );
+
+  expect(createdGroups()[0]).toBe("open");
+  expect(toggle("open").textContent).toBe("Open1");
+  expect(rows("open")[0]?.getAttribute("data-item-id")).toBe("PR_open");
+});
+
+test("Created hides Open when you have no open pull request out of draft", () => {
+  render(
+    <List
+      pulls={pullRequests()}
+      tab="created"
+    />,
+  );
+
+  expect(createdGroups()).toEqual(["draft"]);
+});

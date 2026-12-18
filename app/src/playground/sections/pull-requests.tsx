@@ -29,7 +29,8 @@ const groupedPulls = pullRequests({
   reviewing: pullRequestGroup([
     pullRequestEntry({
       id: "PR_reviewing",
-      title: "refactor(board): split the column reducer",
+      title:
+        "refactor(board): split the column reducer into one reducer per drag phase and keep the drop animation",
       checks: "failure",
       changed_files: 6,
     }),
