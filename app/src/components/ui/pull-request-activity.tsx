@@ -669,6 +669,9 @@ function DiffFile({
   );
 }
 
+/** A Reviewed box the viewer clicked, which GitHub has not sent back yet. */
+type Mark = { value: boolean; request: number; confirmed: boolean };
+
 /** The changed files, listed on the left and stacked on the right. A click on a line starts a review comment. */
 export function PullRequestDiff({
   patches,
@@ -683,33 +686,53 @@ export function PullRequestDiff({
   actions: PullRequestActions;
 }) {
   const [query, setQuery] = useState("");
-  // Boxes the viewer just clicked, until GitHub sends the files again.
-  const [marks, setMarks] = useState<{ files: PullRequestFile[]; paths: Record<string, boolean> }>({
+  // Boxes the viewer just clicked, each one held until its own call to GitHub settles.
+  const [marks, setMarks] = useState<{ files: PullRequestFile[]; paths: Record<string, Mark> }>({
     files,
     paths: {},
   });
+  const requests = useRef(0);
   const sections = useRef(new Map<string, HTMLElement>());
-  const pending = marks.files === files ? marks.paths : {};
+
+  // Files sent again by GitHub settle the confirmed boxes, and keep the ones still on their way.
+  if (marks.files !== files) {
+    setMarks({
+      files,
+      paths: Object.fromEntries(Object.entries(marks.paths).filter(([, mark]) => !mark.confirmed)),
+    });
+  }
+
   const viewed = (path: string) =>
-    pending[path] ?? files.some((file) => file.path === path && file.viewed);
+    marks.paths[path]?.value ?? files.some((file) => file.path === path && file.viewed);
   const needle = query.trim().toLowerCase();
   const listed = patches.filter((patch) => patch.path.toLowerCase().includes(needle));
   const review = (path: string, next: boolean) => {
-    const mark = (value: boolean | undefined) =>
+    const request = ++requests.current;
+    const settle = (confirmed: boolean) =>
       setMarks((current) => {
-        const paths = { ...(current.files === files ? current.paths : {}) };
-
-        if (value === undefined) {
-          delete paths[path];
-        } else {
-          paths[path] = value;
+        if (current.paths[path]?.request !== request) {
+          return current;
         }
 
-        return { files, paths };
+        const paths = { ...current.paths };
+
+        if (confirmed) {
+          paths[path] = { ...paths[path], confirmed };
+        } else {
+          delete paths[path];
+        }
+
+        return { ...current, paths };
       });
 
-    mark(next);
-    void actions.act({ type: "view", path, viewed: next }).catch(() => mark(undefined));
+    setMarks((current) => ({
+      ...current,
+      paths: { ...current.paths, [path]: { value: next, request, confirmed: false } },
+    }));
+    void actions.act({ type: "view", path, viewed: next }).then(
+      () => settle(true),
+      () => settle(false),
+    );
   };
 
   return (

@@ -159,6 +159,60 @@ test("a refused Reviewed box goes back to unchecked", async () => {
   expect(reviewed("README.md").getAttribute("aria-checked")).toBe("false");
 });
 
+test("checking two files in a row keeps the second checked and folded while the first one reloads the detail", async () => {
+  const pending = new Map<string, { resolve: () => void; reject: (error: Error) => void }>();
+  const { reload } = renderDiff({
+    files: [file("README.md", false), file("src/sync/engine.rs", false)],
+    act: (action) =>
+      new Promise<void>((resolve, reject) => {
+        if (action.type === "view") {
+          pending.set(action.path, { resolve, reject });
+        }
+      }),
+  });
+  const folded = (path: string) =>
+    reviewed(path).getAttribute("aria-checked") === "true" &&
+    get("button[aria-expanded]", section(path)).getAttribute("aria-expanded") === "false";
+
+  click(reviewed("README.md"));
+  click(reviewed("src/sync/engine.rs"));
+
+  // GitHub confirms README.md, and the detail comes back before engine.rs is confirmed.
+  await act(async () => pending.get("README.md")?.resolve());
+  reload([file("README.md", true), file("src/sync/engine.rs", false)]);
+
+  expect(folded("src/sync/engine.rs")).toBe(true);
+  expect(folded("README.md")).toBe(true);
+
+  await act(async () => pending.get("src/sync/engine.rs")?.resolve());
+
+  expect(folded("src/sync/engine.rs")).toBe(true);
+
+  reload([file("README.md", true), file("src/sync/engine.rs", true)]);
+
+  expect(folded("README.md")).toBe(true);
+  expect(folded("src/sync/engine.rs")).toBe(true);
+});
+
+test("a refused second box goes back alone while the first one is still on its way", async () => {
+  const pending = new Map<string, { resolve: () => void; reject: (error: Error) => void }>();
+  renderDiff({
+    act: (action) =>
+      new Promise<void>((resolve, reject) => {
+        if (action.type === "view") {
+          pending.set(action.path, { resolve, reject });
+        }
+      }),
+  });
+
+  click(reviewed("README.md"));
+  click(reviewed("src/sync/engine.rs"));
+  await act(async () => pending.get("src/sync/engine.rs")?.reject(new Error("refused")));
+
+  expect(reviewed("src/sync/engine.rs").getAttribute("aria-checked")).toBe("false");
+  expect(reviewed("README.md").getAttribute("aria-checked")).toBe("true");
+});
+
 test("a lockfile or a generated types file is folded behind Generated files are not shown by default and Show diff", () => {
   renderDiff({
     list: [
