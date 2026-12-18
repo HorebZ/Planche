@@ -519,7 +519,7 @@ function DiffFile({
       data-viewed={viewed || undefined}
       data-generated={patch.generated || undefined}
       aria-label={patch.path}
-      className="scroll-mt-4 overflow-hidden rounded-lg border border-line"
+      className="shrink-0 scroll-mt-4 overflow-hidden rounded-lg border border-line"
     >
       <div className="flex h-9 items-center gap-3 bg-bg-sunken pr-3">
         <h3 className="flex h-full min-w-0 flex-1">
