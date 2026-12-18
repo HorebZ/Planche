@@ -1,0 +1,154 @@
+fragment PullRequestEntry on PullRequest {
+  id number title url body state isDraft updatedAt
+  additions deletions changedFiles baseRefName headRefName
+  reviewDecision
+  repository { nameWithOwner }
+  author { login avatarUrl }
+  labels(first: 20) { nodes { id name color } }
+  latestOpinionatedReviews(first: 20) {
+    nodes { state author { login avatarUrl } }
+  }
+  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+}
+
+fragment PullRequestPage on SearchResultItemConnection {
+  issueCount
+  nodes { ...PullRequestEntry }
+}
+
+query PullRequests($reviewed: String!, $merged: String!, $closed: String!) {
+  viewer { id login }
+  review: search(query: "is:pr is:open archived:false user-review-requested:@me sort:updated-desc", type: ISSUE, first: 50) {
+    ...PullRequestPage
+  }
+  teamReview: search(query: "is:pr is:open archived:false review-requested:@me -user-review-requested:@me sort:updated-desc", type: ISSUE, first: 50) {
+    ...PullRequestPage
+  }
+  reviewing: search(query: "is:pr is:open archived:false reviewed-by:@me -review-requested:@me -author:@me sort:updated-desc", type: ISSUE, first: 100) {
+    ...PullRequestPage
+  }
+  reviewed: search(query: $reviewed, type: ISSUE, first: 50) { ...PullRequestPage }
+  open: search(query: "is:pr is:open archived:false author:@me draft:false sort:updated-desc", type: ISSUE, first: 50) {
+    ...PullRequestPage
+  }
+  draft: search(query: "is:pr is:open archived:false author:@me draft:true sort:updated-desc", type: ISSUE, first: 50) {
+    ...PullRequestPage
+  }
+  merged: search(query: $merged, type: ISSUE, first: 50) { ...PullRequestPage }
+  closed: search(query: $closed, type: ISSUE, first: 50) { ...PullRequestPage }
+  rateLimit { cost remaining resetAt }
+}
+
+query PullRequestDetail($id: ID!) {
+  viewer { id }
+  node(id: $id) {
+    __typename
+    ... on PullRequest {
+      id
+      state
+      isDraft
+      headRefOid
+      mergeable
+      mergeStateStatus
+      viewerDidAuthor
+      viewerCanClose
+      viewerCanReopen
+      repository { viewerPermission viewerDefaultMergeMethod }
+      author { login }
+      timelineItems(last: 100, itemTypes: [ISSUE_COMMENT, PULL_REQUEST_REVIEW, PULL_REQUEST_COMMIT, MERGED_EVENT, CLOSED_EVENT, REOPENED_EVENT, HEAD_REF_FORCE_PUSHED_EVENT, READY_FOR_REVIEW_EVENT]) {
+        nodes {
+          __typename
+          ... on IssueComment { id createdAt body isMinimized author { login avatarUrl } }
+          ... on PullRequestReview { id createdAt body state author { login avatarUrl } }
+          ... on PullRequestCommit { id commit { abbreviatedOid messageHeadline committedDate author { user { login avatarUrl } } } }
+          ... on MergedEvent { id createdAt actor { login avatarUrl } }
+          ... on ClosedEvent { id createdAt actor { login avatarUrl } }
+          ... on ReopenedEvent { id createdAt actor { login avatarUrl } }
+          ... on HeadRefForcePushedEvent { id createdAt actor { login avatarUrl } }
+          ... on ReadyForReviewEvent { id createdAt actor { login avatarUrl } }
+        }
+      }
+      reviewThreads(first: 100) {
+        nodes {
+          id isResolved isOutdated path line originalLine diffSide
+          viewerCanReply viewerCanResolve viewerCanUnresolve
+          comments(first: 50) {
+            nodes { id createdAt body diffHunk author { login avatarUrl } pullRequestReview { id } }
+          }
+        }
+      }
+      reviewRequests(first: 30) {
+        nodes {
+          requestedReviewer {
+            __typename
+            ... on User { login avatarUrl }
+            ... on Bot { login avatarUrl }
+            ... on Mannequin { login avatarUrl }
+            ... on Team { name }
+          }
+        }
+      }
+      latestReviews(first: 30) {
+        nodes { state author { __typename login avatarUrl } }
+      }
+      files(first: 100) {
+        totalCount
+        nodes { path additions deletions }
+      }
+      commits(last: 1) {
+        nodes {
+          commit {
+            statusCheckRollup {
+              state
+              contexts {
+                checkRunCountsByState { state count }
+                statusContextCountsByState { state count }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  rateLimit { cost remaining resetAt }
+}
+
+mutation AddPullRequestComment($id: ID!, $body: String!) {
+  addComment(input: { subjectId: $id, body: $body }) { clientMutationId }
+}
+
+mutation AddPullRequestReview($id: ID!, $event: PullRequestReviewEvent!, $body: String) {
+  addPullRequestReview(input: { pullRequestId: $id, event: $event, body: $body }) { clientMutationId }
+}
+
+mutation SubmitPullRequestReview($id: ID!, $event: PullRequestReviewEvent!, $body: String) {
+  submitPullRequestReview(input: { pullRequestId: $id, event: $event, body: $body }) { clientMutationId }
+}
+
+mutation AddPullRequestReviewThread($id: ID!, $path: String!, $line: Int!, $side: DiffSide!, $body: String!) {
+  addPullRequestReviewThread(input: { pullRequestId: $id, path: $path, line: $line, side: $side, body: $body }) { clientMutationId }
+}
+
+mutation AddPullRequestReviewThreadReply($thread: ID!, $body: String!) {
+  addPullRequestReviewThreadReply(input: { pullRequestReviewThreadId: $thread, body: $body }) { clientMutationId }
+}
+
+mutation ResolveReviewThread($thread: ID!) {
+  resolveReviewThread(input: { threadId: $thread }) { clientMutationId }
+}
+
+mutation UnresolveReviewThread($thread: ID!) {
+  unresolveReviewThread(input: { threadId: $thread }) { clientMutationId }
+}
+
+mutation MergePullRequest($id: ID!, $method: PullRequestMergeMethod!, $head: GitObjectID!) {
+  mergePullRequest(input: { pullRequestId: $id, mergeMethod: $method, expectedHeadOid: $head }) { clientMutationId }
+}
+
+mutation ClosePullRequest($id: ID!) {
+  closePullRequest(input: { pullRequestId: $id }) { clientMutationId }
+}
+
+mutation ReopenPullRequest($id: ID!) {
+  reopenPullRequest(input: { pullRequestId: $id }) { clientMutationId }
+}

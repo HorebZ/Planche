@@ -41,6 +41,12 @@ pub use sub_issues::{sub_issue_candidate, sub_issues};
 mod project_items;
 pub use project_items::find_project_items;
 
+#[path = "pull_requests.rs"]
+mod pull_requests;
+pub use pull_requests::{
+    pull_request_action, pull_request_detail, pull_request_patches, pull_requests,
+};
+
 #[path = "issue_deletion.rs"]
 mod issue_deletion;
 pub use issue_deletion::{delete_issue, issue_deletion_target, verify_issue_deletion};

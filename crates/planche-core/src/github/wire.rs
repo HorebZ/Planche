@@ -770,6 +770,243 @@ pub(super) struct SearchProjectItemsData {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub(super) struct PullRequestsData {
+    pub viewer: PullRequestsViewer,
+    pub review: PullRequestSearch,
+    pub team_review: PullRequestSearch,
+    pub reviewing: PullRequestSearch,
+    pub reviewed: PullRequestSearch,
+    pub open: PullRequestSearch,
+    pub draft: PullRequestSearch,
+    pub merged: PullRequestSearch,
+    pub closed: PullRequestSearch,
+}
+
+#[derive(Deserialize)]
+pub(super) struct PullRequestsViewer {
+    pub id: String,
+    pub login: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct PullRequestSearch {
+    pub issue_count: u32,
+    pub nodes: Vec<Option<PullRequestEntry>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct PullRequestEntry {
+    pub id: String,
+    pub number: u32,
+    pub title: String,
+    pub url: String,
+    pub body: String,
+    pub state: PullRequestState,
+    pub is_draft: bool,
+    pub updated_at: String,
+    pub additions: u32,
+    pub deletions: u32,
+    pub changed_files: u32,
+    pub base_ref_name: String,
+    pub head_ref_name: String,
+    pub review_decision: Option<String>,
+    pub repository: RelatedIssueRepository,
+    pub author: Option<Author>,
+    pub labels: Option<Nodes<Label>>,
+    pub latest_opinionated_reviews: Option<Nodes<PullRequestReview>>,
+    /// Missing when the GitHub App cannot read checks.
+    pub commits: Option<Nodes<PullRequestCommit>>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct PullRequestReview {
+    pub state: String,
+    pub author: Option<Author>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct PullRequestDetailData {
+    pub viewer: DescriptionViewer,
+    pub node: Option<PullRequestDetailNode>,
+}
+
+/// Every section is optional: the GitHub App cannot read checks or teams.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct PullRequestDetailNode {
+    pub id: Option<String>,
+    pub state: Option<String>,
+    #[serde(default)]
+    pub is_draft: bool,
+    pub head_ref_oid: Option<String>,
+    pub mergeable: Option<String>,
+    pub merge_state_status: Option<String>,
+    #[serde(default)]
+    pub viewer_did_author: bool,
+    #[serde(default)]
+    pub viewer_can_close: bool,
+    #[serde(default)]
+    pub viewer_can_reopen: bool,
+    pub repository: Option<MergeRepository>,
+    pub author: Option<Login>,
+    pub timeline_items: Option<Nodes<TimelineItem>>,
+    pub review_threads: Option<Nodes<ReviewThread>>,
+    pub review_requests: Option<Nodes<ReviewRequest>>,
+    pub latest_reviews: Option<Nodes<LatestReview>>,
+    pub files: Option<PullRequestFiles>,
+    pub commits: Option<Nodes<PullRequestCommit>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct MergeRepository {
+    pub viewer_permission: Option<String>,
+    pub viewer_default_merge_method: Option<String>,
+}
+
+/// One timeline node of any kind. A field its kind does not carry stays empty.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct TimelineItem {
+    #[serde(rename = "__typename")]
+    pub kind: String,
+    pub id: Option<String>,
+    pub created_at: Option<String>,
+    pub body: Option<String>,
+    pub state: Option<String>,
+    #[serde(default)]
+    pub is_minimized: bool,
+    pub author: Option<Author>,
+    pub actor: Option<Author>,
+    pub commit: Option<TimelineCommit>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct TimelineCommit {
+    pub abbreviated_oid: String,
+    pub message_headline: String,
+    pub committed_date: String,
+    pub author: Option<CommitAuthor>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct CommitAuthor {
+    pub user: Option<Author>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct ReviewThread {
+    pub id: String,
+    pub is_resolved: bool,
+    pub is_outdated: bool,
+    pub path: String,
+    pub line: Option<u32>,
+    pub original_line: Option<u32>,
+    pub diff_side: String,
+    pub viewer_can_reply: bool,
+    pub viewer_can_resolve: bool,
+    pub viewer_can_unresolve: bool,
+    pub comments: Nodes<ReviewComment>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct ReviewComment {
+    pub id: String,
+    pub created_at: String,
+    pub body: String,
+    pub diff_hunk: String,
+    pub author: Option<Author>,
+    pub pull_request_review: Option<ReviewReference>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct ReviewReference {
+    pub id: String,
+}
+
+/// One entry of the REST list of changed files.
+#[derive(Deserialize)]
+pub(super) struct PullRequestPatch {
+    pub filename: String,
+    pub previous_filename: Option<String>,
+    pub additions: u32,
+    pub deletions: u32,
+    pub patch: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct ReviewRequest {
+    pub requested_reviewer: Option<Reviewer>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Reviewer {
+    #[serde(rename = "__typename")]
+    pub kind: String,
+    pub login: Option<String>,
+    pub name: Option<String>,
+    pub avatar_url: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct LatestReview {
+    pub state: String,
+    pub author: Option<Reviewer>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct PullRequestFiles {
+    pub total_count: u32,
+    pub nodes: Vec<Option<PullRequestFile>>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct PullRequestFile {
+    pub path: String,
+    pub additions: u32,
+    pub deletions: u32,
+}
+
+#[derive(Deserialize)]
+pub(super) struct PullRequestCommit {
+    pub commit: Option<CheckedCommit>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct CheckedCommit {
+    pub status_check_rollup: Option<CheckRollup>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct CheckRollup {
+    pub state: String,
+    pub contexts: Option<CheckContexts>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct CheckContexts {
+    pub check_run_counts_by_state: Option<Vec<StateCount>>,
+    pub status_context_counts_by_state: Option<Vec<StateCount>>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct StateCount {
+    pub state: String,
+    pub count: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(super) struct LinkedProjectItemData {
     pub add_project_v2_item_by_id: LinkedProjectItemPayload,
 }

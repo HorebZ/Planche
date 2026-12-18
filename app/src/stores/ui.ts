@@ -28,6 +28,9 @@ type UiState = {
   /** The project the user picked in this session. `null` falls back to the last opened one. */
   projectId: ProjectId | null;
   viewId: ViewId | null;
+  /** The pull request view replaces the board until the user picks a project or repository. */
+  pullRequests: boolean;
+  showPullRequests: () => void;
   filters: BoardFilters;
   setFilters: (filters: BoardFilters) => void;
   /** The card the keyboard acts on. It holds the focus ring. */
@@ -84,6 +87,11 @@ export const useUi = create<UiState>()((set, get) => ({
   setUpdatesOpen: (updatesOpen) => set({ updatesOpen }),
   projectId: null,
   viewId: null,
+  pullRequests: false,
+  showPullRequests: () =>
+    set((state) =>
+      state.dragging ? state : { pullRequests: true, linkedIssue: null, overlay: null },
+    ),
   filters: emptyFilters,
   setFilters: (filters) => {
     if (!get().dragging) {
@@ -223,6 +231,7 @@ export const useUi = create<UiState>()((set, get) => ({
   selectProject: (projectId, viewId = null) =>
     set((s) => ({
       projectId,
+      pullRequests: false,
       boardTabs: s.boardTabs.map((tab) =>
         tab.id === s.activeBoardTab && projectId ? { ...tab, projectId, viewId } : tab,
       ),

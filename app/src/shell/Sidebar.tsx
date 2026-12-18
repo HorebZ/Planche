@@ -1,17 +1,24 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { EyeOff, Search, Settings } from "lucide-react";
+import { EyeOff, GitPullRequest, Search, Settings } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { SettingsDialog } from "@/components/ui/settings";
-import { defaultProjectTones, Sidebar, SidebarFooter, SidebarGroup } from "@/components/ui/sidebar";
+import {
+  defaultProjectTones,
+  Sidebar,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarLink,
+} from "@/components/ui/sidebar";
 import { SidebarProject } from "@/components/ui/sidebar-project";
 import { commands, type ProjectId, type SyncInterval } from "@/ipc/bindings.types";
 import { useAuth, useProjects, useSetSyncPrefs, useSyncPrefs, useSyncStatus } from "@/ipc/queries";
 import { shortcutLabel, shortcuts } from "@/keyboard/shortcuts";
 import { GitHubStep } from "@/onboarding/Onboarding";
 import { usePreferences } from "@/stores/preferences";
+import { useRepositoryViews } from "@/stores/repository-views";
 import { useUi } from "@/stores/ui";
 import { showUpdates, UpdateButton } from "@/update/Updates";
 import { AccountsMenu, AddAccountDialog, useAccounts } from "./Accounts";
@@ -24,7 +31,8 @@ type AppSidebarProps = {
   syncedAt: string | null;
   error?: string | null;
   onSelect: (projectId: ProjectId) => void;
-  onSearch: () => void;
+  /** Views without an issue search leave it out. */
+  onSearch?: () => void;
 };
 
 export async function signOut(queryClient: QueryClient) {
@@ -43,6 +51,7 @@ export function AppSidebar({
   const auth = useAuth();
   const projects = useProjects();
   const login = auth.data?.login ?? "";
+  const pullRequests = useUi((s) => s.pullRequests);
   const { hiddenProjects, setProjectHidden, projectColors, setProjectColor } = usePreferences();
   const [showHidden, setShowHidden] = useState(false);
   const [addingAccount, setAddingAccount] = useState(false);
@@ -77,17 +86,28 @@ export function AppSidebar({
           onAdd={() => setAddingAccount(true)}
           onOrganizations={() => setOrganizationsOpen(true)}
         />
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={`Search issues ${shortcutLabel("palette.open")}`}
-          onClick={onSearch}
-          className="size-7 text-fg-3"
-        >
-          <Search className="size-4" />
-        </Button>
+        {onSearch ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`Search issues ${shortcutLabel("palette.open")}`}
+            onClick={onSearch}
+            className="size-7 text-fg-3"
+          >
+            <Search className="size-4" />
+          </Button>
+        ) : null}
       </div>
       <div className="flex min-h-0 flex-col gap-3.5 overflow-y-auto overscroll-contain">
+        <SidebarLink
+          name="Pull requests"
+          icon={<GitPullRequest aria-hidden />}
+          active={pullRequests}
+          onClick={() => {
+            useRepositoryViews.getState().close();
+            useUi.getState().showPullRequests();
+          }}
+        />
         <SidebarGroup title="Projects">
           {visibleProjects.map((project) => renderProject(project, false))}
           {showHidden ? hiddenItems.map((project) => renderProject(project, true)) : null}
